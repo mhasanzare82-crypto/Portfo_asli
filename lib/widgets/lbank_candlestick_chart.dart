@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/lbank_kline_service.dart';
+import '../models/lbank_chart_drawing.dart';
 
 class LBankCandlestickChart extends StatefulWidget {
   const LBankCandlestickChart({
@@ -44,6 +45,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Offset? _rulerStart;
   Offset? _rulerEnd;
   double _chartWidth = 1;
+  LBankDrawingType? _activeTool;
+  final List<_ScreenDrawing> _drawings = [];
+  Offset? _drawingStart;
+  Offset? _drawingEnd;
 
   String get _symbol => widget.symbol.trim().toUpperCase().isEmpty
       ? 'GOLDUSDT'
@@ -110,6 +115,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    if (_activeTool != null && details.pointerCount == 1) {
+      setState(() {
+        _drawingStart = details.localFocalPoint;
+        _drawingEnd = details.localFocalPoint;
+      });
+      return;
+    }
     if (_rulerEnabled) {
       if (details.pointerCount == 1) setState(() {
         _rulerStart = details.localFocalPoint;
@@ -124,6 +136,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
+    if (_activeTool != null) {
+      if (details.pointerCount == 1) {
+        setState(() => _drawingEnd = details.localFocalPoint);
+      }
+      return;
+    }
     if (_rulerEnabled) {
       if (details.pointerCount == 1) {
         setState(() => _rulerEnd = details.localFocalPoint);
@@ -146,6 +164,17 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             .toInt();
       }
       _crosshair = details.localFocalPoint;
+    });
+  }
+
+  void _finishDrawing(Size size) {
+    if (_activeTool == null || _drawingStart == null || _drawingEnd == null || size.isEmpty) return;
+    final start = Offset(_drawingStart!.dx / size.width, _drawingStart!.dy / size.height);
+    final end = Offset(_drawingEnd!.dx / size.width, _drawingEnd!.dy / size.height);
+    setState(() {
+      _drawings.add(_ScreenDrawing(_activeTool!, start, end));
+      _drawingStart = null;
+      _drawingEnd = null;
     });
   }
 
@@ -210,7 +239,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           behavior: HitTestBehavior.opaque,
           onScaleStart: _onScaleStart,
           onScaleUpdate: _onScaleUpdate,
-          onScaleEnd: (_) => setState(() {}),
+          onScaleEnd: (_) {
+            if (_activeTool != null) {
+              _finishDrawing(constraints.biggest);
+            } else {
+              setState(() {});
+            }
+          },
           onTapUp: (details) {
             if (!_rulerEnabled) {
               setState(() => _crosshair = details.localPosition);
@@ -225,6 +260,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               crosshair: _crosshair,
               rulerStart: _rulerStart,
               rulerEnd: _rulerEnd,
+              drawings: _drawings,
+              draftStart: _drawingStart,
+              draftEnd: _drawingEnd,
+              activeTool: _activeTool,
               textColor: theme.colorScheme.onSurface,
               gridColor: theme.dividerColor.withValues(alpha: 0.55),
             ),
@@ -319,6 +358,45 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                           ),
                         ),
                       ),
+                    ),
+                  PopupMenuButton<LBankDrawingType>(
+                    tooltip: 'ابزارهای ترسیم',
+                    icon: Icon(
+                      Icons.draw,
+                      size: 19,
+                      color: _activeTool != null ? theme.colorScheme.primary : null,
+                    ),
+                    onSelected: (tool) => setState(() {
+                      _activeTool = tool;
+                      _rulerEnabled = false;
+                      _rulerStart = null;
+                      _rulerEnd = null;
+                      _drawingStart = null;
+                      _drawingEnd = null;
+                    }),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: LBankDrawingType.trendLine, child: Text('خط روند')),
+                      PopupMenuItem(value: LBankDrawingType.horizontalLine, child: Text('خط افقی')),
+                      PopupMenuItem(value: LBankDrawingType.fibonacciRetracement, child: Text('فیبوناچی اصلاحی')),
+                      PopupMenuItem(value: LBankDrawingType.fibonacciTrendExtension, child: Text('فیبوناچی گسترشی')),
+                      PopupMenuItem(value: LBankDrawingType.fibonacciChannel, child: Text('کانال فیبوناچی')),
+                      PopupMenuItem(value: LBankDrawingType.longPosition, child: Text('موقعیت خرید')),
+                      PopupMenuItem(value: LBankDrawingType.shortPosition, child: Text('موقعیت فروش')),
+                      PopupMenuItem(value: LBankDrawingType.datePriceRange, child: Text('محدوده تاریخ و قیمت')),
+                      PopupMenuItem(value: LBankDrawingType.text, child: Text('متن')),
+                      PopupMenuItem(value: LBankDrawingType.triangle, child: Text('مثلث')),
+                    ],
+                  ),
+                  if (_activeTool != null)
+                    IconButton(
+                      tooltip: 'لغو ابزار ترسیم',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() {
+                        _activeTool = null;
+                        _drawingStart = null;
+                        _drawingEnd = null;
+                      }),
+                      icon: const Icon(Icons.close, size: 17),
                     ),
                   IconButton(
                     tooltip: _rulerEnabled
@@ -423,6 +501,10 @@ class _LBankCandlePainter extends CustomPainter {
     required this.crosshair,
     required this.rulerStart,
     required this.rulerEnd,
+    required this.drawings,
+    required this.draftStart,
+    required this.draftEnd,
+    required this.activeTool,
     required this.textColor,
     required this.gridColor,
   });
@@ -433,6 +515,10 @@ class _LBankCandlePainter extends CustomPainter {
   final Offset? crosshair;
   final Offset? rulerStart;
   final Offset? rulerEnd;
+  final List<_ScreenDrawing> drawings;
+  final Offset? draftStart;
+  final Offset? draftEnd;
+  final LBankDrawingType? activeTool;
   final Color textColor;
   final Color gridColor;
 
@@ -603,6 +689,15 @@ class _LBankCandlePainter extends CustomPainter {
       );
     }
 
+    for (final drawing in drawings) {
+      _paintDrawing(canvas, size, drawing.type,
+          Offset(drawing.start.dx * size.width, drawing.start.dy * size.height),
+          Offset(drawing.end.dx * size.width, drawing.end.dy * size.height));
+    }
+    if (draftStart != null && draftEnd != null && activeTool != null) {
+      _paintDrawing(canvas, size, activeTool!, draftStart!, draftEnd!);
+    }
+
     if (rulerStart != null && rulerEnd != null) {
       _paintRuler(
         canvas,
@@ -716,6 +811,47 @@ class _LBankCandlePainter extends CustomPainter {
     textPainter.paint(canvas, Offset(infoX, infoY));
   }
 
+  void _paintDrawing(Canvas canvas, Size size, LBankDrawingType type, Offset a, Offset b) {
+    final color = type == LBankDrawingType.longPosition
+        ? const Color(0x5530B878)
+        : type == LBankDrawingType.shortPosition
+            ? const Color(0x55E05260)
+            : const Color(0xFFFFB74D);
+    final paint = Paint()..color = color..strokeWidth = 1.8..style = PaintingStyle.stroke;
+    switch (type) {
+      case LBankDrawingType.horizontalLine:
+        canvas.drawLine(Offset(4, a.dy), Offset(size.width - 68, a.dy), paint);
+        break;
+      case LBankDrawingType.triangle:
+        final path = Path()..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy)..lineTo(a.dx, b.dy)..close();
+        canvas.drawPath(path, paint);
+        break;
+      case LBankDrawingType.longPosition:
+      case LBankDrawingType.shortPosition:
+      case LBankDrawingType.datePriceRange:
+      case LBankDrawingType.fibonacciChannel:
+        canvas.drawRect(Rect.fromPoints(a, b), paint);
+        break;
+      case LBankDrawingType.fibonacciRetracement:
+      case LBankDrawingType.fibonacciTrendExtension:
+        canvas.drawLine(a, b, paint);
+        final top = math.min(a.dy, b.dy), bottom = math.max(a.dy, b.dy);
+        for (final level in const [0.236, 0.382, 0.5, 0.618, 0.786, 1.0]) {
+          final y = top + (bottom - top) * level;
+          canvas.drawLine(Offset(math.min(a.dx, b.dx), y), Offset(math.max(a.dx, b.dx), y), paint..color = color.withValues(alpha: 0.8));
+        }
+        break;
+      case LBankDrawingType.trendLine:
+      case LBankDrawingType.fibonacciChannel:
+        canvas.drawLine(a, b, paint);
+        break;
+      case LBankDrawingType.text:
+        final tp = TextPainter(text: const TextSpan(text: 'متن', style: TextStyle(color: Colors.orange, fontSize: 13)), textDirection: TextDirection.rtl)..layout();
+        tp.paint(canvas, b);
+        break;
+    }
+  }
+
   String _formatPrice(double value) {
     if (value.abs() >= 1000) return value.toStringAsFixed(2);
     if (value.abs() >= 1) return value.toStringAsFixed(4);
@@ -746,4 +882,11 @@ class _LBankCandlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LBankCandlePainter oldDelegate) => true;
+}
+
+class _ScreenDrawing {
+  const _ScreenDrawing(this.type, this.start, this.end);
+  final LBankDrawingType type;
+  final Offset start;
+  final Offset end;
 }
