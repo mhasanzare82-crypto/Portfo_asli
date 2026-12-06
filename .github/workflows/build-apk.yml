@@ -5,6 +5,7 @@ on:
     branches:
       - build/first-apk
       - feature/lbank-futures-webview-chart
+      - feature/lbank-positions-webview-panel
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
