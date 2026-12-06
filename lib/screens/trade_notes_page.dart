@@ -8,6 +8,7 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
@@ -35,6 +36,7 @@ import 'new_trade_note_page.dart';
 import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
 import 'lbank_futures_chart_page.dart';
+import '../widgets/lbank_positions_panel.dart';
 
 class NewTradePage extends StatefulWidget {
   const NewTradePage({
@@ -57,6 +59,9 @@ class _NewTradePageState extends State<NewTradePage> {
       PriceAlertRepository.instance;
 
   final LBankService _lbankService = LBankService();
+  final WebViewController _lbankFuturesController = WebViewController();
+  final GlobalKey<LBankPositionsPanelState> _lbankPositionsKey =
+      GlobalKey<LBankPositionsPanelState>();
 
   final ImagePicker _imagePicker = ImagePicker();
   final TradeNoteRepository _tradeNoteRepository = TradeNoteRepository.instance;
@@ -3449,6 +3454,10 @@ class _NewTradePageState extends State<NewTradePage> {
   Widget _buildQuickWebsitesSection() {
     return QuickWebsitesPage(
       embedded: true,
+      afterSitesContent: LBankPositionsPanel(
+        key: _lbankPositionsKey,
+        controller: _lbankFuturesController,
+      ),
       lbankContent: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3456,6 +3465,9 @@ class _NewTradePageState extends State<NewTradePage> {
             symbol: _symbolController.text.trim().isEmpty
                 ? 'GOLDUSDT'
                 : _symbolController.text.trim().toUpperCase(),
+            controller: _lbankFuturesController,
+            onPageLoaded: () =>
+                _lbankPositionsKey.currentState?.refreshFromHost(),
           ),
           const SizedBox(height: 12),
           _buildLBankTradeEntryFields(),
