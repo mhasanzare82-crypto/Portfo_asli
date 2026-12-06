@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/lbank_kline_service.dart';
 import '../models/lbank_chart_drawing.dart';
@@ -52,6 +53,104 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   String? _selectedDrawingId;
   Offset? _drawingStart;
   Offset? _drawingEnd;
+  Timer? _toolTapTimer;
+  int _toolTapCount = 0;
+
+  void _onDrawingToolbarTap() {
+    _toolTapCount++;
+    _toolTapTimer?.cancel();
+    if (_toolTapCount >= 3) {
+      _toolTapCount = 0;
+      _openFibonacciSettings();
+      return;
+    }
+    _toolTapTimer = Timer(const Duration(milliseconds: 420), () {
+      if (!mounted) return;
+      _toolTapCount = 0;
+      _showDrawingToolMenu();
+    });
+  }
+
+  Future<void> _showDrawingToolMenu() async {
+    final tool = await showMenu<LBankDrawingType>(
+      context: context,
+      position: const RelativeRect.fromLTRB(120, 80, 8, 0),
+      items: const [
+        PopupMenuItem(value: LBankDrawingType.trendLine, child: Text('خط روند')),
+        PopupMenuItem(value: LBankDrawingType.horizontalLine, child: Text('خط افقی')),
+        PopupMenuItem(value: LBankDrawingType.fibonacciRetracement, child: Text('فیبوناچی اصلاحی')),
+        PopupMenuItem(value: LBankDrawingType.fibonacciTrendExtension, child: Text('فیبوناچی گسترشی')),
+        PopupMenuItem(value: LBankDrawingType.fibonacciChannel, child: Text('کانال فیبوناچی')),
+        PopupMenuItem(value: LBankDrawingType.longPosition, child: Text('موقعیت خرید')),
+        PopupMenuItem(value: LBankDrawingType.shortPosition, child: Text('موقعیت فروش')),
+        PopupMenuItem(value: LBankDrawingType.datePriceRange, child: Text('محدوده تاریخ و قیمت')),
+        PopupMenuItem(value: LBankDrawingType.text, child: Text('متن')),
+        PopupMenuItem(value: LBankDrawingType.triangle, child: Text('مثلث')),
+      ],
+    );
+    if (tool == null || !mounted) return;
+    setState(() {
+      _activeTool = tool;
+      _rulerEnabled = false;
+      _rulerStart = null;
+      _rulerEnd = null;
+      _drawingStart = null;
+      _drawingEnd = null;
+    });
+  }
+
+  Future<void> _openFibonacciSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final retracementKey = 'lbank_fib_levels_retracement_v1';
+    final extensionKey = 'lbank_fib_levels_extension_v1';
+    final defaults = <String, String>{
+      retracementKey: '0,0.236,0.382,0.5,0.618,0.786,1',
+      extensionKey: '0,0.618,1,1.272,1.618,2,2.618,3.618,4.236',
+    };
+    final retracement = TextEditingController(text: prefs.getString(retracementKey) ?? defaults[retracementKey]!);
+    final extension = TextEditingController(text: prefs.getString(extensionKey) ?? defaults[extensionKey]!);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تنظیمات سطوح فیبوناچی'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('اصلاحی (Retracement) — مقادیر را با کاما جدا کن'),
+              TextField(controller: retracement, maxLines: 2, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true)),
+              const SizedBox(height: 16),
+              const Text('گسترشی (Trend-Based Extension) — مقادیر را با کاما جدا کن'),
+              TextField(controller: extension, maxLines: 2, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () async {
+              bool valid(String value) {
+                final parts = value.split(',');
+                return parts.isNotEmpty && parts.every((part) => double.tryParse(part.trim()) != null);
+              }
+              if (!valid(retracement.text) || !valid(extension.text)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مقادیر نامعتبر است؛ اعداد را با کاما جدا کن.')));
+                return;
+              }
+              await prefs.setString(retracementKey, retracement.text);
+              await prefs.setString(extensionKey, extension.text);
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('ذخیره سطوح'),
+          ),
+        ],
+      ),
+    );
+    retracement.dispose();
+    extension.dispose();
+  }
 
   String get _symbol => widget.symbol.trim().toUpperCase().isEmpty
       ? 'GOLDUSDT'
@@ -352,6 +451,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   @override
   void dispose() {
+    _toolTapTimer?.cancel();
     _subscription?.cancel();
     _service.dispose();
     super.dispose();
@@ -491,33 +591,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                         ),
                       ),
                     ),
-                  PopupMenuButton<LBankDrawingType>(
-                    tooltip: 'ابزارهای ترسیم',
-                    icon: Icon(
-                      Icons.draw,
-                      size: 19,
-                      color: _activeTool != null ? theme.colorScheme.primary : null,
-                    ),
-                    onSelected: (tool) => setState(() {
-                      _activeTool = tool;
-                      _rulerEnabled = false;
-                      _rulerStart = null;
-                      _rulerEnd = null;
-                      _drawingStart = null;
-                      _drawingEnd = null;
-                    }),
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: LBankDrawingType.trendLine, child: Text('خط روند')),
-                      PopupMenuItem(value: LBankDrawingType.horizontalLine, child: Text('خط افقی')),
-                      PopupMenuItem(value: LBankDrawingType.fibonacciRetracement, child: Text('فیبوناچی اصلاحی')),
-                      PopupMenuItem(value: LBankDrawingType.fibonacciTrendExtension, child: Text('فیبوناچی گسترشی')),
-                      PopupMenuItem(value: LBankDrawingType.fibonacciChannel, child: Text('کانال فیبوناچی')),
-                      PopupMenuItem(value: LBankDrawingType.longPosition, child: Text('موقعیت خرید')),
-                      PopupMenuItem(value: LBankDrawingType.shortPosition, child: Text('موقعیت فروش')),
-                      PopupMenuItem(value: LBankDrawingType.datePriceRange, child: Text('محدوده تاریخ و قیمت')),
-                      PopupMenuItem(value: LBankDrawingType.text, child: Text('متن')),
-                      PopupMenuItem(value: LBankDrawingType.triangle, child: Text('مثلث')),
-                    ],
+                  IconButton(
+                    tooltip: 'ابزارهای ترسیم؛ سه لمس سریع برای تنظیمات فیبوناچی',
+                    icon: Icon(Icons.draw, size: 19, color: _activeTool != null ? theme.colorScheme.primary : null),
+                    onPressed: _onDrawingToolbarTap,
                   ),
                   if (_activeTool != null)
                     IconButton(
