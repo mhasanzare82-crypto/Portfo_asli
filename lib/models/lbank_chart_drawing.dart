@@ -52,6 +52,22 @@ class LBankDrawingStyle {
   final bool extendLeft;
   final bool extendRight;
 
+  LBankDrawingStyle copyWith({
+    int? colorValue,
+    double? strokeWidth,
+    bool? dashed,
+    bool? showLabels,
+    bool? extendLeft,
+    bool? extendRight,
+  }) => LBankDrawingStyle(
+        colorValue: colorValue ?? this.colorValue,
+        strokeWidth: strokeWidth ?? this.strokeWidth,
+        dashed: dashed ?? this.dashed,
+        showLabels: showLabels ?? this.showLabels,
+        extendLeft: extendLeft ?? this.extendLeft,
+        extendRight: extendRight ?? this.extendRight,
+      );
+
   Map<String, Object> toJson() => {
         'colorValue': colorValue,
         'strokeWidth': strokeWidth,
