@@ -176,11 +176,17 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
   }
 
   Future<void> _openFullScreen(Map<String, String> site) async {
+    final isLBank = _key(site) == 'lbank://futures';
     await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _FullScreenSite(
-                name: site['name'] ?? 'سایت', url: _key(site))));
+      context,
+      MaterialPageRoute(
+        builder: (_) => _FullScreenSite(
+          name: site['name'] ?? 'سایت',
+          url: _key(site),
+          content: isLBank ? widget.lbankContent : null,
+        ),
+      ),
+    );
   }
 
   Widget _siteCard(Map<String, String> site) {
@@ -207,11 +213,11 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
                     tooltip: 'حذف سایت',
                     onPressed: () => _removeSite(site),
                     icon: const Icon(Icons.delete_outline)),
-                IconButton(
-                    tooltip: 'تمام‌صفحه',
-                    onPressed: () => _openFullScreen(site),
-                    icon: const Icon(Icons.fullscreen)),
               ],
+              IconButton(
+                  tooltip: 'نمایش تمام‌صفحه',
+                  onPressed: () => _openFullScreen(site),
+                  icon: const Icon(Icons.fullscreen)),
               Checkbox(
                   value: visible,
                   onChanged: (v) async {
@@ -328,23 +334,42 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
 class _FullScreenSite extends StatefulWidget {
   final String name;
   final String url;
-  const _FullScreenSite({required this.name, required this.url});
+  final Widget? content;
+  const _FullScreenSite({
+    required this.name,
+    required this.url,
+    this.content,
+  });
   @override
   State<_FullScreenSite> createState() => _FullScreenSiteState();
 }
 
 class _FullScreenSiteState extends State<_FullScreenSite> {
-  late final WebViewController _controller;
+  WebViewController? _controller;
+
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadRequest(Uri.parse(widget.url));
+    if (widget.content == null) {
+      _controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..loadRequest(Uri.parse(widget.url));
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
-      body: WebViewWidget(controller: _controller));
+        appBar: AppBar(
+          title: Text(widget.name),
+          actions: [
+            IconButton(
+              tooltip: 'بازگشت به حالت عادی',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.fullscreen_exit),
+            ),
+          ],
+        ),
+        body: widget.content ??
+            WebViewWidget(controller: _controller!),
+      );
 }
