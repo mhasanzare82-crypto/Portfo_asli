@@ -55,6 +55,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Offset? _drawingEnd;
   Timer? _toolTapTimer;
   int _toolTapCount = 0;
+  List<double> _fibRetracementLevels = const [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  List<double> _fibExtensionLevels = const [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
 
   void _onDrawingToolbarTap() {
     _toolTapCount++;
@@ -139,8 +141,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مقادیر نامعتبر است؛ اعداد را با کاما جدا کن.')));
                 return;
               }
+              final retracementLevels = retracement.text.split(',').map((part) => double.parse(part.trim())).toList();
+              final extensionLevels = extension.text.split(',').map((part) => double.parse(part.trim())).toList();
               await prefs.setString(retracementKey, retracement.text);
               await prefs.setString(extensionKey, extension.text);
+              if (!mounted) return;
+              setState(() {
+                _fibRetracementLevels = retracementLevels;
+                _fibExtensionLevels = extensionLevels;
+              });
               if (dialogContext.mounted) Navigator.pop(dialogContext);
             },
             child: const Text('ذخیره سطوح'),
@@ -170,6 +179,22 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     });
     _load();
     _loadDrawings();
+    _loadFibonacciLevels();
+  }
+
+  Future<void> _loadFibonacciLevels() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    List<double> parse(String? raw, List<double> fallback) {
+      if (raw == null || raw.trim().isEmpty) return fallback;
+      final values = raw.split(',').map((part) => double.tryParse(part.trim())).toList();
+      if (values.isEmpty || values.any((value) => value == null || !value.isFinite)) return fallback;
+      return values.cast<double>();
+    }
+    setState(() {
+      _fibRetracementLevels = parse(prefs.getString('lbank_fib_levels_retracement_v1'), _fibRetracementLevels);
+      _fibExtensionLevels = parse(prefs.getString('lbank_fib_levels_extension_v1'), _fibExtensionLevels);
+    });
   }
 
   Future<void> _loadDrawings() async {
@@ -496,6 +521,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               draftStart: _drawingStart,
               draftEnd: _drawingEnd,
               activeTool: _activeTool,
+              fibRetracementLevels: _fibRetracementLevels,
+              fibExtensionLevels: _fibExtensionLevels,
               textColor: theme.colorScheme.onSurface,
               gridColor: theme.dividerColor.withValues(alpha: 0.55),
             ),
@@ -715,6 +742,8 @@ class _LBankCandlePainter extends CustomPainter {
     required this.draftStart,
     required this.draftEnd,
     required this.activeTool,
+    required this.fibRetracementLevels,
+    required this.fibExtensionLevels,
     required this.textColor,
     required this.gridColor,
   });
@@ -730,6 +759,8 @@ class _LBankCandlePainter extends CustomPainter {
   final Offset? draftStart;
   final Offset? draftEnd;
   final LBankDrawingType? activeTool;
+  final List<double> fibRetracementLevels;
+  final List<double> fibExtensionLevels;
   final Color textColor;
   final Color gridColor;
 
@@ -1055,9 +1086,15 @@ class _LBankCandlePainter extends CustomPainter {
       case LBankDrawingType.fibonacciTrendExtension:
         canvas.drawLine(a, b, paint);
         final top = math.min(a.dy, b.dy), bottom = math.max(a.dy, b.dy);
-        for (final level in const [0.236, 0.382, 0.5, 0.618, 0.786, 1.0]) {
+        final levels = type == LBankDrawingType.fibonacciRetracement
+            ? fibRetracementLevels
+            : fibExtensionLevels;
+        for (final level in levels) {
           final y = top + (bottom - top) * level;
-          canvas.drawLine(Offset(math.min(a.dx, b.dx), y), Offset(math.max(a.dx, b.dx), y), paint..color = color.withValues(alpha: 0.8));
+          final levelPaint = Paint()
+            ..color = color.withValues(alpha: 0.8)
+            ..strokeWidth = strokeWidth;
+          canvas.drawLine(Offset(math.min(a.dx, b.dx), y), Offset(math.max(a.dx, b.dx), y), levelPaint);
         }
         break;
       case LBankDrawingType.trendLine:
