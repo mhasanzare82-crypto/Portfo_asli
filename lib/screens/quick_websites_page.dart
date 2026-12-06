@@ -9,10 +9,12 @@ import 'package:webview_flutter/webview_flutter.dart';
 class QuickWebsitesPage extends StatefulWidget {
   final bool embedded;
   final Widget? lbankContent;
+  final Widget? afterSitesContent;
   const QuickWebsitesPage({
     super.key,
     this.embedded = false,
     this.lbankContent,
+    this.afterSitesContent,
   });
   @override
   State<QuickWebsitesPage> createState() => _QuickWebsitesPageState();
@@ -305,6 +307,10 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
       ),
       const SizedBox(height: 8),
       ..._sites.map(_siteCard),
+      if (widget.afterSitesContent != null) ...[
+        const SizedBox(height: 12),
+        widget.afterSitesContent!,
+      ],
     ];
 
     if (widget.embedded) {
