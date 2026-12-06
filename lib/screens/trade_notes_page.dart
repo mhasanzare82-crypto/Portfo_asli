@@ -94,6 +94,8 @@ class _NewTradePageState extends State<NewTradePage> {
 
   final TextEditingController _symbolController =
       TextEditingController(text: 'GOLDUSDT');
+  // ورودی مستقل پنل فشرده؛ عمداً در شروع خالی است.
+  final TextEditingController _lbankAssetController = TextEditingController();
   final FocusNode _symbolFocusNode = FocusNode();
   List<String> _savedAssetSymbols = ['GOLDUSDT'];
   List<String> _futuresAssetSymbols = [];
@@ -382,6 +384,10 @@ class _NewTradePageState extends State<NewTradePage> {
     final normalized = symbol.trim().toUpperCase();
     if (normalized.isEmpty) return;
 
+    _lbankAssetController.value = TextEditingValue(
+      text: normalized,
+      selection: TextSelection.collapsed(offset: normalized.length),
+    );
     _symbolController.value = TextEditingValue(
       text: normalized,
       selection: TextSelection.collapsed(offset: normalized.length),
@@ -394,7 +400,9 @@ class _NewTradePageState extends State<NewTradePage> {
     _maxPriceSeen = 0;
     _entryPreciseValue = null;
     _entryController.clear();
+    _liquidationPriceController.clear();
     _priceChangePercent = 0;
+    if (mounted) setState(() {});
     _recalculate();
 
     final prefs = await SharedPreferences.getInstance();
@@ -3501,6 +3509,7 @@ class _NewTradePageState extends State<NewTradePage> {
     required String label,
     required TextEditingController controller,
     String? suffix,
+    bool readOnly = false,
   }) {
     return Expanded(
       child: Column(
@@ -3513,7 +3522,11 @@ class _NewTradePageState extends State<NewTradePage> {
             height: 34,
             child: TextField(
               controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              readOnly: readOnly,
+              showCursor: !readOnly,
+              keyboardType: readOnly
+                  ? TextInputType.none
+                  : const TextInputType.numberWithOptions(decimal: true),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 10),
               decoration: InputDecoration(
@@ -3530,9 +3543,34 @@ class _NewTradePageState extends State<NewTradePage> {
     );
   }
 
+  void _setLBankDirection(TradeDirection direction) {
+    if (_direction == direction) return;
+    setState(() => _direction = direction);
+    _syncLBankLiquidationPrice();
+    _recalculate();
+  }
+
+  Future<void> _clearLBankTradeEntryFields() async {
+    FocusScope.of(context).unfocus();
+    _entryPreciseValue = null;
+    _entryController.clear();
+    _marginController.clear();
+    _leverageController.clear();
+    _liquidationPriceController.clear();
+    _maintenanceMarginRatioController.clear();
+    _lbankFeeController.clear();
+    _lbankBudgetCostController.clear();
+    _lbankAssetController.clear();
+    _volumeController.clear();
+    setState(() => _direction = TradeDirection.long);
+    _recalculate();
+    // وقتی ورودی‌های مارجین و اهرم خالی‌اند، خروجی حجم نیز باید خالی بماند.
+    _volumeController.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_selectedFuturesSymbolPreferenceKey);
+  }
+
   Widget _buildLBankTradeEntryFields() {
-    final currentSymbol = _symbolController.text.trim().toUpperCase();
-    final assetOptions = <String>{..._savedAssetSymbols, if (currentSymbol.isNotEmpty) currentSymbol}.toList()..sort();
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 5, 6, 7),
       child: Column(
@@ -3546,80 +3584,118 @@ class _NewTradePageState extends State<NewTradePage> {
             const SizedBox(width: 4),
             _lbankCompactField(label: 'اهرم', controller: _leverageController, suffix: 'x'),
             const SizedBox(width: 4),
-            Expanded(child: Column(children: [
-              const Text('جهت', style: TextStyle(fontSize: 8, height: 1.0)),
-              const SizedBox(height: 2),
-              SizedBox(
-                height: 34,
-                child: SegmentedButton<TradeDirection>(
-                  segments: const [
-                    ButtonSegment(value: TradeDirection.long, label: Text('Long', style: TextStyle(fontSize: 8))),
-                    ButtonSegment(value: TradeDirection.short, label: Text('Short', style: TextStyle(fontSize: 8))),
-                  ],
-                  selected: {_direction},
-                  onSelectionChanged: (values) {
-                    setState(() => _direction = values.first);
-                    _syncLBankLiquidationPrice();
-                  },
-                  showSelectedIcon: false,
-                  style: ButtonStyle(
-                    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 1)),
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 8)),
-                  ),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('جهت', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 8, height: 1.0)),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 34,
+                  child: Row(children: [
+                    Expanded(child: FilledButton(
+                      onPressed: () => _setLBankDirection(TradeDirection.long),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _direction == TradeDirection.long
+                            ? Colors.green.shade700 : Colors.grey.shade800,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Long', style: TextStyle(fontSize: 8)),
+                    )),
+                    const SizedBox(width: 2),
+                    Expanded(child: FilledButton(
+                      onPressed: () => _setLBankDirection(TradeDirection.short),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _direction == TradeDirection.short
+                            ? Colors.red.shade700 : Colors.grey.shade800,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Short', style: TextStyle(fontSize: 8)),
+                    )),
+                  ]),
                 ),
-              ),
-            ])),
+              ],
+            )),
             const SizedBox(width: 4),
             _lbankCompactField(label: 'قیمت لیکوئید', controller: _liquidationPriceController),
           ]),
           const SizedBox(height: 5),
           Row(children: [
-            _lbankCompactField(label: 'نسبت مارجین نگهداری', controller: _maintenanceMarginRatioController, suffix: '%'),
-            const SizedBox(width: 5),
+            _lbankCompactField(label: 'نسبت مارجین نگهداری',
+                controller: _maintenanceMarginRatioController, suffix: '%'),
+            const SizedBox(width: 4),
             _lbankCompactField(label: 'کارمزد', controller: _lbankFeeController),
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
             _lbankCompactField(label: 'هزینه بودجه', controller: _lbankBudgetCostController),
-            const SizedBox(width: 5),
-            Expanded(child: Column(children: [
-              const Text('Asset', style: TextStyle(fontSize: 8, height: 1.0)),
-              const SizedBox(height: 2),
-              SizedBox(
-                height: 34,
-                child: DropdownButtonFormField<String>(
-                  value: assetOptions.contains(currentSymbol) ? currentSymbol : null,
-                  isExpanded: true,
-                  isDense: true,
-                  decoration: InputDecoration(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'حجم', controller: _volumeController, readOnly: true),
+            const SizedBox(width: 4),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Asset', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 8, height: 1.0)),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 34,
+                  child: TextField(
+                    controller: _lbankAssetController,
+                    keyboardType: TextInputType.text,
+                    textCapitalization: TextCapitalization.characters,
+                    textInputAction: TextInputAction.done,
+                    autocorrect: false,
+                    onSubmitted: _selectFuturesAsset,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 9),
+                    decoration: InputDecoration(
+                      hintText: 'مثلاً BTCUSDT',
+                      hintStyle: const TextStyle(fontSize: 8),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                    ),
                   ),
-                  style: const TextStyle(fontSize: 9, color: Colors.white),
-                  items: assetOptions.map((symbol) => DropdownMenuItem(value: symbol, child: Text(symbol, overflow: TextOverflow.ellipsis))).toList(),
-                  onChanged: (symbol) { if (symbol != null) _selectFuturesAsset(symbol); },
                 ),
-              ),
-            ])),
-            const SizedBox(width: 5),
-            Expanded(child: Column(children: [
-              const Text(' ', style: TextStyle(fontSize: 8, height: 1.0)),
-              const SizedBox(height: 2),
-              SizedBox(
-                height: 34,
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.green.shade700,
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: _saving ? null : _saveCompactLBankTrade,
-                  child: Text(_saving ? '...' : 'ثبت معامله', style: const TextStyle(fontSize: 9)),
+              ],
+            )),
+          ]),
+          const SizedBox(height: 5),
+          Row(children: [
+            Expanded(child: SizedBox(
+              height: 34,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.green.shade700,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
                 ),
+                onPressed: _saving ? null : _saveCompactLBankTrade,
+                child: Text(_saving ? '...' : 'ثبت معامله',
+                    style: const TextStyle(fontSize: 9)),
               ),
-            ])),
+            )),
+            const SizedBox(width: 6),
+            Expanded(child: SizedBox(
+              height: 34,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade300,
+                  side: BorderSide(color: Colors.red.shade700),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: _saving ? null : _clearLBankTradeEntryFields,
+                child: const Text('حذف همه', style: TextStyle(fontSize: 9)),
+              ),
+            )),
           ]),
         ],
       ),
@@ -3628,7 +3704,8 @@ class _NewTradePageState extends State<NewTradePage> {
 
   Future<void> _saveCompactLBankTrade() async {
     if (_saving) return;
-    final symbol = _symbolController.text.trim().toUpperCase();
+    final symbol = _lbankAssetController.text.trim().toUpperCase();
+    final activeSymbol = _symbolController.text.trim().toUpperCase();
     final entry = _toDoubleNullable(_entryController.text);
     final margin = _toDoubleNullable(_marginController.text);
     final leverage = _toDoubleNullable(_leverageController.text);
@@ -3636,8 +3713,12 @@ class _NewTradePageState extends State<NewTradePage> {
     final maintenanceRatio = _toDoubleNullable(_maintenanceMarginRatioController.text) ?? 0;
     final fee = _toDoubleNullable(_lbankFeeController.text) ?? 0;
     final budgetCost = _toDoubleNullable(_lbankBudgetCostController.text) ?? 0;
-    if (symbol.isEmpty || !assetOptionsContains(symbol)) {
-      _showMessage('ابتدا دارایی معتبر را انتخاب کن.');
+    if (symbol.isEmpty) {
+      _showMessage('نماد دارایی را در باکس Asset وارد کن.');
+      return;
+    }
+    if (symbol != activeSymbol) {
+      _showMessage('برای اعمال نماد جدید، پس از واردکردن Asset دکمه Enter صفحه‌کلید را بزن.');
       return;
     }
     if (entry == null || entry <= 0 || margin == null || margin <= 0 || leverage == null || leverage <= 0) {
@@ -3685,9 +3766,6 @@ class _NewTradePageState extends State<NewTradePage> {
       if (mounted) setState(() => _saving = false);
     }
   }
-
-  bool assetOptionsContains(String symbol) =>
-      _savedAssetSymbols.contains(symbol) || symbol == _symbolController.text.trim().toUpperCase();
 
 // ============================================================
 // بخش یادداشت جدید
@@ -4856,6 +4934,7 @@ class _NewTradePageState extends State<NewTradePage> {
     _noteSearchController.dispose();
 
     _symbolController.dispose();
+    _lbankAssetController.dispose();
     _symbolFocusNode.dispose();
     _marginController.dispose();
     _dollarRateController.dispose();
