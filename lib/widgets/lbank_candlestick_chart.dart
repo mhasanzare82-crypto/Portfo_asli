@@ -202,6 +202,38 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     super.dispose();
   }
 
+  Widget _buildChartSurface(ThemeData theme) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _chartWidth = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: _onScaleStart,
+          onScaleUpdate: _onScaleUpdate,
+          onScaleEnd: (_) => setState(() {}),
+          onTapUp: (details) {
+            if (!_rulerEnabled) {
+              setState(() => _crosshair = details.localPosition);
+            }
+          },
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _LBankCandlePainter(
+              candles: _candles,
+              visibleCount: _visibleCount,
+              panOffset: _panOffset,
+              crosshair: _crosshair,
+              rulerStart: _rulerStart,
+              rulerEnd: _rulerEnd,
+              textColor: theme.colorScheme.onSurface,
+              gridColor: theme.dividerColor.withValues(alpha: 0.55),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -351,69 +383,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                   child: Text('هنوز کندلی برای این نماد دریافت نشده است.'),
                 ),
               )
+            else if (widget.expanded)
+              Expanded(child: _buildChartSurface(theme))
             else
-              SizedBox(
-                height: widget.expanded ? null : 250,
-                child: widget.expanded ? LayoutBuilder(
-                  builder: (context, constraints) {
-                    _chartWidth = constraints.maxWidth;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onScaleStart: _onScaleStart,
-                      onScaleUpdate: _onScaleUpdate,
-                      onScaleEnd: (_) => setState(() {}),
-                      onTapUp: (details) {
-                        if (!_rulerEnabled) {
-                          setState(() => _crosshair = details.localPosition);
-                        }
-                      },
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: _LBankCandlePainter(
-                          candles: _candles,
-                          visibleCount: _visibleCount,
-                          panOffset: _panOffset,
-                          crosshair: _crosshair,
-                          rulerStart: _rulerStart,
-                          rulerEnd: _rulerEnd,
-                          textColor: theme.colorScheme.onSurface,
-                          gridColor: theme.dividerColor.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    );
-                  },
-                ) : Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      _chartWidth = constraints.maxWidth;
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onScaleStart: _onScaleStart,
-                        onScaleUpdate: _onScaleUpdate,
-                        onScaleEnd: (_) => setState(() {}),
-                        onTapUp: (details) {
-                          if (!_rulerEnabled) {
-                            setState(() => _crosshair = details.localPosition);
-                          }
-                        },
-                        child: CustomPaint(
-                          size: Size.infinite,
-                          painter: _LBankCandlePainter(
-                            candles: _candles,
-                            visibleCount: _visibleCount,
-                            panOffset: _panOffset,
-                            crosshair: _crosshair,
-                            rulerStart: _rulerStart,
-                            rulerEnd: _rulerEnd,
-                            textColor: theme.colorScheme.onSurface,
-                            gridColor: theme.dividerColor.withValues(alpha: 0.55),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
+              SizedBox(height: 250, child: _buildChartSurface(theme)),
             if (_error != null && _candles.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
