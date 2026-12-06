@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services/lbank_kline_service.dart';
 import '../models/lbank_chart_drawing.dart';
+import '../services/lbank_chart_drawing_store.dart';
 
 class LBankCandlestickChart extends StatefulWidget {
   const LBankCandlestickChart({
@@ -32,6 +33,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   ];
 
   final LBankKlineService _service = LBankKlineService();
+  final LBankChartDrawingStore _drawingStore = LBankChartDrawingStore();
   StreamSubscription<List<LBankKline>>? _subscription;
   List<LBankKline> _candles = const [];
   String _interval = '1m';
@@ -46,7 +48,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Offset? _rulerEnd;
   double _chartWidth = 1;
   LBankDrawingType? _activeTool;
-  final List<_ScreenDrawing> _drawings = [];
+  List<LBankChartDrawing> _drawings = [];
+  String? _selectedDrawingId;
   Offset? _drawingStart;
   Offset? _drawingEnd;
 
@@ -67,6 +70,17 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       });
     });
     _load();
+    _loadDrawings();
+  }
+
+  Future<void> _loadDrawings() async {
+    final items = await _drawingStore.load(symbol: _symbol, interval: _interval);
+    if (!mounted) return;
+    setState(() => _drawings = items);
+  }
+
+  Future<void> _saveDrawings() async {
+    await _drawingStore.save(symbol: _symbol, interval: _interval, drawings: _drawings);
   }
 
   @override
@@ -112,6 +126,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       _crosshair = null;
     });
     await _load();
+    await _loadDrawings();
   }
 
   void _onScaleStart(ScaleStartDetails details) {
@@ -169,13 +184,85 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _finishDrawing(Size size) {
     if (_activeTool == null || _drawingStart == null || _drawingEnd == null || size.isEmpty) return;
-    final start = Offset(_drawingStart!.dx / size.width, _drawingStart!.dy / size.height);
-    final end = Offset(_drawingEnd!.dx / size.width, _drawingEnd!.dy / size.height);
+    final start = _screenToMarketPoint(_drawingStart!, size);
+    final end = _screenToMarketPoint(_drawingEnd!, size);
+    if (start == null || end == null) return;
+    final drawing = LBankChartDrawing(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      type: _activeTool!,
+      anchors: [start, end],
+    );
     setState(() {
-      _drawings.add(_ScreenDrawing(_activeTool!, start, end));
+      _drawings = [..._drawings, drawing];
+      _selectedDrawingId = drawing.id;
       _drawingStart = null;
       _drawingEnd = null;
+      _activeTool = null;
     });
+    _saveDrawings();
+  }
+
+  LBankChartPoint? _screenToMarketPoint(Offset point, Size size) {
+    if (_candles.isEmpty || size.width <= 0 || size.height <= 0) return null;
+    const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
+    final plotWidth = size.width - rightAxis - leftPad;
+    final candleHeight = (size.height - topPad - bottomPad) * 0.77;
+    final end = math.max(0, _candles.length - _panOffset);
+    final start = math.max(0, end - _visibleCount);
+    final visible = _candles.sublist(start, end);
+    if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return null;
+    var minPrice = visible.map((c) => c.low).reduce(math.min);
+    var maxPrice = visible.map((c) => c.high).reduce(math.max);
+    if (maxPrice <= minPrice) {
+      final delta = math.max(0.00000001, maxPrice.abs() * 0.002);
+      minPrice -= delta;
+      maxPrice += delta;
+    }
+    final padding = (maxPrice - minPrice) * 0.08;
+    minPrice -= padding;
+    maxPrice += padding;
+    final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
+    final slot = plotWidth / visible.length;
+    final index = ((point.dx - leftPad) / slot).floor().clamp(0, visible.length - 1);
+    final time = visible[index].time.millisecondsSinceEpoch;
+    return LBankChartPoint(timeMs: time, price: price);
+  }
+
+  Future<void> _editSelectedDrawing() async {
+    final id = _selectedDrawingId;
+    if (id == null) return;
+    final index = _drawings.indexWhere((d) => d.id == id);
+    if (index < 0) return;
+    final current = _drawings[index];
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Wrap(children: [
+          ListTile(leading: const Icon(Icons.palette), title: const Text('تغییر رنگ'), onTap: () => Navigator.pop(context, 'color')),
+          ListTile(leading: const Icon(Icons.line_weight), title: const Text('تغییر ضخامت'), onTap: () => Navigator.pop(context, 'width')),
+          ListTile(leading: const Icon(Icons.delete_outline), title: const Text('حذف ترسیم'), onTap: () => Navigator.pop(context, 'delete')),
+          ListTile(leading: const Icon(Icons.close), title: const Text('لغو انتخاب'), onTap: () => Navigator.pop(context, 'close')),
+        ]),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'delete') {
+      setState(() {
+        _drawings = _drawings.where((d) => d.id != id).toList();
+        _selectedDrawingId = null;
+      });
+      await _saveDrawings();
+    } else if (action == 'color' || action == 'width') {
+      final style = action == 'color'
+          ? current.style.copyWith(colorValue: current.style.colorValue == 0xFFFFB74D ? 0xFF42A5F5 : 0xFFFFB74D)
+          : current.style.copyWith(strokeWidth: current.style.strokeWidth >= 4 ? 1.5 : current.style.strokeWidth + 0.5);
+      setState(() {
+        _drawings[index] = current.copyWith(style: style);
+      });
+      await _saveDrawings();
+    } else {
+      setState(() => _selectedDrawingId = null);
+    }
   }
 
   Future<void> _openFullScreen(BuildContext context) async {
@@ -247,7 +334,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             }
           },
           onTapUp: (details) {
-            if (!_rulerEnabled) {
+            if (_selectedDrawingId != null) {
+              _editSelectedDrawing();
+            } else if (!_rulerEnabled) {
               setState(() => _crosshair = details.localPosition);
             }
           },
@@ -261,6 +350,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               rulerStart: _rulerStart,
               rulerEnd: _rulerEnd,
               drawings: _drawings,
+              selectedDrawingId: _selectedDrawingId,
               draftStart: _drawingStart,
               draftEnd: _drawingEnd,
               activeTool: _activeTool,
@@ -502,6 +592,7 @@ class _LBankCandlePainter extends CustomPainter {
     required this.rulerStart,
     required this.rulerEnd,
     required this.drawings,
+    required this.selectedDrawingId,
     required this.draftStart,
     required this.draftEnd,
     required this.activeTool,
@@ -515,7 +606,8 @@ class _LBankCandlePainter extends CustomPainter {
   final Offset? crosshair;
   final Offset? rulerStart;
   final Offset? rulerEnd;
-  final List<_ScreenDrawing> drawings;
+  final List<LBankChartDrawing> drawings;
+  final String? selectedDrawingId;
   final Offset? draftStart;
   final Offset? draftEnd;
   final LBankDrawingType? activeTool;
@@ -690,9 +782,22 @@ class _LBankCandlePainter extends CustomPainter {
     }
 
     for (final drawing in drawings) {
-      _paintDrawing(canvas, size, drawing.type,
-          Offset(drawing.start.dx * size.width, drawing.start.dy * size.height),
-          Offset(drawing.end.dx * size.width, drawing.end.dy * size.height));
+      if (drawing.anchors.length < 2) continue;
+      Offset screen(LBankChartPoint point) {
+        final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
+        final candleIndex = index < 0 ? visible.length - 1 : index;
+        final x = leftPad + slot * (candleIndex + 0.5);
+        return Offset(x, yFor(point.price));
+      }
+      final a = screen(drawing.anchors.first);
+      final b = screen(drawing.anchors.last);
+      final color = Color(drawing.style.colorValue);
+      _paintDrawing(canvas, size, drawing.type, a, b, color: color, strokeWidth: drawing.style.strokeWidth);
+      if (drawing.id == selectedDrawingId) {
+        final handle = Paint()..color = textColor..style = PaintingStyle.fill;
+        canvas.drawCircle(a, 5, handle);
+        canvas.drawCircle(b, 5, handle);
+      }
     }
     if (draftStart != null && draftEnd != null && activeTool != null) {
       _paintDrawing(canvas, size, activeTool!, draftStart!, draftEnd!);
@@ -811,13 +916,8 @@ class _LBankCandlePainter extends CustomPainter {
     textPainter.paint(canvas, Offset(infoX, infoY));
   }
 
-  void _paintDrawing(Canvas canvas, Size size, LBankDrawingType type, Offset a, Offset b) {
-    final color = type == LBankDrawingType.longPosition
-        ? const Color(0x5530B878)
-        : type == LBankDrawingType.shortPosition
-            ? const Color(0x55E05260)
-            : const Color(0xFFFFB74D);
-    final paint = Paint()..color = color..strokeWidth = 1.8..style = PaintingStyle.stroke;
+  void _paintDrawing(Canvas canvas, Size size, LBankDrawingType type, Offset a, Offset b, {Color color = const Color(0xFFFFB74D), double strokeWidth = 1.8}) {
+    final paint = Paint()..color = color..strokeWidth = strokeWidth..style = PaintingStyle.stroke;
     switch (type) {
       case LBankDrawingType.horizontalLine:
         canvas.drawLine(Offset(4, a.dy), Offset(size.width - 68, a.dy), paint);
@@ -883,9 +983,3 @@ class _LBankCandlePainter extends CustomPainter {
   bool shouldRepaint(covariant _LBankCandlePainter oldDelegate) => true;
 }
 
-class _ScreenDrawing {
-  const _ScreenDrawing(this.type, this.start, this.end);
-  final LBankDrawingType type;
-  final Offset start;
-  final Offset end;
-}
