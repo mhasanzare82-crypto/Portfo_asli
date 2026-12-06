@@ -228,6 +228,41 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     return LBankChartPoint(timeMs: time, price: price);
   }
 
+  String? _drawingAt(Offset position, Size size) {
+    if (_drawings.isEmpty || _candles.isEmpty) return null;
+    const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
+    final plotWidth = size.width - rightAxis - leftPad;
+    final candleHeight = (size.height - topPad - bottomPad) * 0.77;
+    final end = math.max(0, _candles.length - _panOffset);
+    final start = math.max(0, end - _visibleCount);
+    final visible = _candles.sublist(start, end);
+    if (visible.isEmpty || plotWidth <= 0) return null;
+    var low = visible.map((c) => c.low).reduce(math.min);
+    var high = visible.map((c) => c.high).reduce(math.max);
+    if (high <= low) high = low + math.max(0.00000001, low.abs() * 0.004);
+    final padding = (high - low) * 0.08;
+    low -= padding;
+    high += padding;
+    final slot = plotWidth / visible.length;
+    Offset project(LBankChartPoint p) {
+      final idx = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= p.timeMs);
+      final i = idx < 0 ? visible.length - 1 : idx;
+      final x = leftPad + slot * (i + 0.5);
+      final y = topPad + (high - p.price) / (high - low) * candleHeight;
+      return Offset(x, y);
+    }
+    for (final drawing in _drawings.reversed) {
+      if (!drawing.visible || drawing.anchors.length < 2) continue;
+      final a = project(drawing.anchors.first), b = project(drawing.anchors.last);
+      final rect = Rect.fromPoints(a, b).inflate(16);
+      if (rect.contains(position) ||
+          (position - a).distance < 18 || (position - b).distance < 18) {
+        return drawing.id;
+      }
+    }
+    return null;
+  }
+
   Future<void> _editSelectedDrawing() async {
     final id = _selectedDrawingId;
     if (id == null) return;
@@ -334,10 +369,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             }
           },
           onTapUp: (details) {
-            if (_selectedDrawingId != null) {
-              _editSelectedDrawing();
-            } else if (!_rulerEnabled) {
-              setState(() => _crosshair = details.localPosition);
+            if (_activeTool == null && !_rulerEnabled) {
+              final hit = _drawingAt(details.localPosition, constraints.biggest);
+              setState(() {
+                _selectedDrawingId = hit;
+                _crosshair = details.localPosition;
+              });
+              if (hit != null) _editSelectedDrawing();
             }
           },
           child: CustomPaint(
