@@ -68,6 +68,18 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
       ..loadRequest(_futuresUri);
   }
 
+  @override
+  void didUpdateWidget(covariant LBankFuturesChartPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbol.trim().toLowerCase() ==
+        widget.symbol.trim().toLowerCase()) {
+      return;
+    }
+    _hasError = false;
+    _progress = 0;
+    _controller.loadRequest(_futuresUri);
+  }
+
   Future<void> _reload() async {
     if (!mounted) return;
     setState(() {
@@ -79,19 +91,35 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${widget.symbol.toUpperCase()} • LBank Futures'),
-        actions: [
-          IconButton(
-            tooltip: 'بارگذاری مجدد',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: Column(
+    return SizedBox(
+      height: 560,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.candlestick_chart, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${widget.symbol.toUpperCase()} • LBank Futures',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'بارگذاری مجدد نمودار',
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+          ),
           if (_progress < 100)
             LinearProgressIndicator(
               value: _progress == 0 ? null : _progress / 100,
