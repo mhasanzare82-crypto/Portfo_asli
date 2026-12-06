@@ -9,10 +9,11 @@ class LBankPositionsPanel extends StatefulWidget {
   const LBankPositionsPanel({super.key, required this.controller});
   final WebViewController controller;
   @override
-  State<LBankPositionsPanel> createState() => _LBankPositionsPanelState();
+  State<LBankPositionsPanel> createState() => LBankPositionsPanelState();
 }
 
-class _LBankPositionsPanelState extends State<LBankPositionsPanel> {
+class LBankPositionsPanelState extends State<LBankPositionsPanel> {
+  Future<void> refreshFromHost() => _refresh();
   List<Map<String, dynamic>> _positions = [];
   bool _loading = false;
   String? _error;
