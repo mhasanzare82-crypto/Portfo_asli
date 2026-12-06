@@ -196,7 +196,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
               const Icon(Icons.candlestick_chart, size: 20),
               const SizedBox(width: 8),
               Expanded(child: Text(
-                '\${widget.symbol.toUpperCase()} • LBank Futures',
+                '${widget.symbol.toUpperCase()} • LBank Futures',
                 textAlign: TextAlign.right,
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               )),
