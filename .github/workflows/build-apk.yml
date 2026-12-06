@@ -8,6 +8,7 @@ on:
       - feature/lbank-positions-webview-panel
       - feature/lbank-compact-form-volume-asset-reset
       - feature/lbank-public-kline-chart
+      - feature/lbank-chart-drawing-tools
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
