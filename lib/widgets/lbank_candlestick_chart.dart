@@ -9,9 +9,11 @@ class LBankCandlestickChart extends StatefulWidget {
   const LBankCandlestickChart({
     super.key,
     required this.symbol,
+    this.expanded = false,
   });
 
   final String symbol;
+  final bool expanded;
 
   @override
   State<LBankCandlestickChart> createState() =>
@@ -165,7 +167,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ),
               ),
               Expanded(
-                child: LBankCandlestickChart(symbol: _symbol),
+                child: LBankCandlestickChart(symbol: _symbol, expanded: true),
               ),
             ],
           ),
@@ -351,8 +353,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               )
             else
               SizedBox(
-                height: 250,
-                child: LayoutBuilder(
+                height: widget.expanded ? null : 250,
+                child: widget.expanded ? LayoutBuilder(
                   builder: (context, constraints) {
                     _chartWidth = constraints.maxWidth;
                     return GestureDetector(
@@ -380,6 +382,36 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                       ),
                     );
                   },
+                ) : Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      _chartWidth = constraints.maxWidth;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onScaleStart: _onScaleStart,
+                        onScaleUpdate: _onScaleUpdate,
+                        onScaleEnd: (_) => setState(() {}),
+                        onTapUp: (details) {
+                          if (!_rulerEnabled) {
+                            setState(() => _crosshair = details.localPosition);
+                          }
+                        },
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _LBankCandlePainter(
+                            candles: _candles,
+                            visibleCount: _visibleCount,
+                            panOffset: _panOffset,
+                            crosshair: _crosshair,
+                            rulerStart: _rulerStart,
+                            rulerEnd: _rulerEnd,
+                            textColor: theme.colorScheme.onSurface,
+                            gridColor: theme.dividerColor.withValues(alpha: 0.55),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             if (_error != null && _candles.isNotEmpty)
