@@ -2431,7 +2431,22 @@ class _NewTradePageState extends State<NewTradePage> {
   // خلاصه معامله
   // ============================================================
   Widget _buildTopSummarySection() {
-    final tradeRr = _riskValue > 0 ? _rewardValue / _riskValue : 0.0;
+    final current = _livePrice ??
+        _entryPreciseValue ??
+        _toDoubleNullable(_entryController.text) ??
+        0.0;
+    final stop = _stopPreciseValue ?? _toDoubleNullable(_stopController.text);
+    final target =
+        _targetPreciseValue ?? _toDoubleNullable(_targetController.text);
+
+    final stopDistancePercent =
+        current > 0 && stop != null ? ((current - stop).abs() / current) * 100 : 0.0;
+    final targetDistancePercent =
+        current > 0 && target != null ? ((target - current).abs() / current) * 100 : 0.0;
+
+    final tradeLoss = _volume * stopDistancePercent / 100;
+    final tradeProfit = _volume * targetDistancePercent / 100;
+    final tradeRr = tradeLoss > 0 ? tradeProfit / tradeLoss : 0.0;
 
     Widget metricBox(
       String title,
@@ -2445,9 +2460,7 @@ class _NewTradePageState extends State<NewTradePage> {
         ),
         decoration: BoxDecoration(
           color: AppColors.boxBackground,
-          borderRadius: BorderRadius.circular(
-            9,
-          ),
+          borderRadius: BorderRadius.circular(9),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -2460,9 +2473,7 @@ class _NewTradePageState extends State<NewTradePage> {
                 color: AppColors.secondaryText,
               ),
             ),
-            const SizedBox(
-              height: 4,
-            ),
+            const SizedBox(height: 4),
             Text(
               value,
               textAlign: TextAlign.center,
@@ -2478,8 +2489,8 @@ class _NewTradePageState extends State<NewTradePage> {
     }
 
     return _buildSection(
-      title: 'خلاصه معامله',
-      icon: Icons.dashboard_customize_outlined,
+      title: 'ماشین‌حساب معاملاتی',
+      icon: Icons.calculate_outlined,
       children: [
         Row(
           children: [
@@ -2489,35 +2500,23 @@ class _NewTradePageState extends State<NewTradePage> {
                 '${_formatPercent(_liquidationDistancePercent)}%',
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
-                'قیمت حد ضرر',
-                _formatAssetPrice(_stopPreciseValue ??
-                    (_stopController.text.isEmpty
-                        ? 0
-                        : _toDouble(_stopController.text))),
+                'فاصله تا حد ضرر',
+                '${_formatPercent(stopDistancePercent)}%',
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
-                'قیمت حد سود',
-                _formatAssetPrice(_targetPreciseValue ??
-                    (_targetController.text.isEmpty
-                        ? 0
-                        : _toDouble(_targetController.text))),
+                'فاصله تا حد سود',
+                '${_formatPercent(targetDistancePercent)}%',
               ),
             ),
           ],
         ),
-        const SizedBox(
-          height: 5,
-        ),
+        const SizedBox(height: 5),
         Row(
           children: [
             Expanded(
@@ -2528,31 +2527,25 @@ class _NewTradePageState extends State<NewTradePage> {
                     : '-',
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
-                'دلار حد ضرر',
-                '${_formatMoney(_lossAtStop.abs())} \$',
+                'ضرر معامله',
+                '${_formatMoney(tradeLoss)} $',
                 valueColor: AppColors.loss,
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
-                'دلار حد سود',
-                '${_formatMoney(_profitAtTarget)} \$',
+                'سود معامله',
+                '${_formatMoney(tradeProfit)} $',
                 valueColor: AppColors.profit,
               ),
             ),
           ],
         ),
-        const SizedBox(
-          height: 5,
-        ),
+        const SizedBox(height: 5),
         Row(
           children: [
             Expanded(
@@ -2561,22 +2554,18 @@ class _NewTradePageState extends State<NewTradePage> {
                 _formatMoney(_volume),
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
                 'ریسک / ریوارد',
                 tradeRr > 0 ? '1 : ${_formatNumber(tradeRr)}' : '-',
               ),
             ),
-            const SizedBox(
-              width: 5,
-            ),
+            const SizedBox(width: 5),
             Expanded(
               child: metricBox(
                 'PNL',
-                '${_formatMoney(_livePnl)} \$',
+                '${_formatMoney(_livePnl)} $',
                 valueColor: _livePnl > 0
                     ? AppColors.profit
                     : _livePnl < 0
@@ -2603,6 +2592,7 @@ class _NewTradePageState extends State<NewTradePage> {
       title: '',
       icon: Icons.show_chart,
       children: [
+        const Divider(height: 1, thickness: 1),
         // ======================================================
         // قیمت لحظه‌ای + دکمه اعمال قیمت + اعشار قیمت
         // ======================================================
@@ -2621,11 +2611,11 @@ class _NewTradePageState extends State<NewTradePage> {
                 // ==============================================
 
                 SizedBox(
-                  width: 180,
+                  width: 132,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                      horizontal: 6,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.boxBackground,
@@ -2638,7 +2628,7 @@ class _NewTradePageState extends State<NewTradePage> {
                           Icons.wifi_tethering,
                           color: AppColors.livePrice,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             'قیمت لحظه‌ای: '
@@ -2703,7 +2693,7 @@ class _NewTradePageState extends State<NewTradePage> {
                     ),
                     const SizedBox(height: 3),
                     SizedBox(
-                      width: 150,
+                      width: 105,
                       height: 32,
                       child: SegmentedButton<int>(
                         segments: const [
@@ -2775,6 +2765,8 @@ class _NewTradePageState extends State<NewTradePage> {
         // ======================================================
         // فاصله
         // ======================================================
+
+        const Divider(height: 1, thickness: 1),
 
         const SizedBox(height: 12),
 
@@ -4862,7 +4854,35 @@ class _NewTradePageState extends State<NewTradePage> {
         ),
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('معامله جدید'),
+            title: const Text('کابین معاملاتی'),
+            actions: [
+              IconButton(
+                tooltip: 'زنگوله حد ضرر',
+                onPressed: _toggleStopAlert,
+                color: _stopAlertEnabled ? AppColors.loss : null,
+                icon: const Icon(Icons.notifications_active_outlined),
+              ),
+              IconButton(
+                tooltip: 'زنگوله حد سود',
+                onPressed: _toggleTargetAlert,
+                color: _targetAlertEnabled ? AppColors.profit : null,
+                icon: const Icon(Icons.notifications_active_outlined),
+              ),
+              TextButton.icon(
+                onPressed: _saving ? null : _saveTrade,
+                icon: _saving
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_outlined, size: 18),
+                label: Text(
+                  _saving ? 'ثبت...' : 'ثبت معامله',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            ],
           ),
           body: SafeArea(
             child: Form(
@@ -4875,9 +4895,6 @@ class _NewTradePageState extends State<NewTradePage> {
                   30,
                 ),
                 children: [
-                  // ردیف بالایی: ثبت معامله + هشدارها
-                  _buildTopActionRow(),
-
                   // خلاصه سه ردیفی
                   _buildTopSummarySection(),
 
