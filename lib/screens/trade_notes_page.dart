@@ -34,6 +34,7 @@ import '../repositories/note_tag_repository.dart';
 import 'new_trade_note_page.dart';
 import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
+import 'lbank_futures_chart_page.dart';
 
 class NewTradePage extends StatefulWidget {
   const NewTradePage({
@@ -2887,6 +2888,31 @@ class _NewTradePageState extends State<NewTradePage> {
                         ),
                       );
                     },
+                  ),
+                  const SizedBox(height: 5),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 34,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        final symbol = _symbolController.text.trim().toUpperCase();
+                        if (symbol.isEmpty) {
+                          _showMessage('ابتدا نماد معاملاتی را انتخاب کن.');
+                          return;
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => LBankFuturesChartPage(symbol: symbol),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.candlestick_chart, size: 16),
+                      label: const Text('نمودار Futures در LBank', style: TextStyle(fontSize: 10)),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
                   ),
                 ],
               ),
