@@ -6,6 +6,7 @@ on:
       - build/first-apk
       - feature/lbank-futures-webview-chart
       - feature/lbank-positions-webview-panel
+      - feature/lbank-compact-form-volume-asset-reset
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
