@@ -147,6 +147,33 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     });
   }
 
+  Future<void> _openFullScreen(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      useSafeArea: false,
+      barrierDismissible: false,
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  tooltip: 'خروج از تمام‌صفحه',
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.fullscreen_exit),
+                ),
+              ),
+              Expanded(
+                child: LBankCandlestickChart(symbol: _symbol),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _toggleRuler() {
     setState(() {
       _rulerEnabled = !_rulerEnabled;
@@ -209,6 +236,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                       : theme.colorScheme.error,
                 ),
                 const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'نمایش تمام‌صفحه نمودار',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _openFullScreen(context),
+                  icon: const Icon(Icons.fullscreen, size: 20),
+                ),
                 IconButton(
                   tooltip: 'بارگذاری مجدد',
                   visualDensity: VisualDensity.compact,
