@@ -108,8 +108,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
-    if (_rulerEnabled && details.pointerCount == 1) {
-      setState(() {
+    if (_rulerEnabled) {
+      if (details.pointerCount == 1) setState(() {
         _rulerStart = details.localFocalPoint;
         _rulerEnd = details.localFocalPoint;
         _crosshair = null;
@@ -122,8 +122,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
-    if (_rulerEnabled && details.pointerCount == 1) {
-      setState(() => _rulerEnd = details.localFocalPoint);
+    if (_rulerEnabled) {
+      if (details.pointerCount == 1) {
+        setState(() => _rulerEnd = details.localFocalPoint);
+      }
       return;
     }
     setState(() {
@@ -612,14 +614,15 @@ class _LBankCandlePainter extends CustomPainter {
     final delta = endPrice - startPrice;
     final percent = startPrice == 0 ? 0.0 : delta / startPrice * 100;
     final slot = plotWidth / visible.length;
-    int candleIndex(Offset point) =>
-        ((point.dx - leftPad) / slot).floor().clamp(0, visible.length - 1);
+    int candleIndex(Offset point) => ((point.dx - leftPad) / slot)
+        .floor()
+        .clamp(0, visible.length - 1)
+        .toInt();
     final startIndex = candleIndex(startPoint);
     final endIndex = candleIndex(endPoint);
     final candleCount = (endIndex - startIndex).abs();
-    final duration = visible[startIndex].time
-        .difference(visible[endIndex].time)
-        .abs();
+    final rawDuration = visible[startIndex].time.difference(visible[endIndex].time);
+    final duration = rawDuration.isNegative ? -rawDuration : rawDuration;
 
     final linePaint = Paint()
       ..color = const Color(0xFFFFB74D)
