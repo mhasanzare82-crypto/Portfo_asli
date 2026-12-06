@@ -25,6 +25,7 @@ class Trade {
 
   final double liquidationPrice;
   final double maintenanceMarginRatio;
+  final double budgetCost;
 
   final double marginAmount;
   final double leverageValue;
@@ -98,6 +99,7 @@ class Trade {
     this.marginMode = 'isolated',
     this.liquidationPrice = 0.0,
     this.maintenanceMarginRatio = 0.0,
+    this.budgetCost = 0.0,
     this.marginAmount = 0.0,
     this.leverageValue = 0.0,
     this.volumeAmount = 0.0,
@@ -162,6 +164,7 @@ class Trade {
     String? marginMode,
     double? liquidationPrice,
     double? maintenanceMarginRatio,
+    double? budgetCost,
     double? marginAmount,
     double? leverageValue,
     double? volumeAmount,
@@ -203,6 +206,7 @@ class Trade {
       marginMode: marginMode ?? this.marginMode,
       liquidationPrice: liquidationPrice ?? this.liquidationPrice,
       maintenanceMarginRatio: maintenanceMarginRatio ?? this.maintenanceMarginRatio,
+      budgetCost: budgetCost ?? this.budgetCost,
       marginAmount: marginAmount ?? this.marginAmount,
       leverageValue: leverageValue ?? this.leverageValue,
       volumeAmount: volumeAmount ?? this.volumeAmount,
@@ -260,6 +264,7 @@ class Trade {
       'margin_mode': marginMode,
       'liquidation_price': liquidationPrice,
       'maintenance_margin_ratio': maintenanceMarginRatio,
+      'budget_cost': budgetCost,
       'margin_amount': marginAmount,
       'leverage_value': leverageValue,
       'volume_amount': volumeAmount,
@@ -317,6 +322,7 @@ class Trade {
           map['margin_mode']?.toString() == 'cross' ? 'cross' : 'isolated',
       liquidationPrice: _toDouble(map['liquidation_price']),
       maintenanceMarginRatio: _toDouble(map['maintenance_margin_ratio']),
+      budgetCost: _toDouble(map['budget_cost']),
       marginAmount: _toDouble(map['margin_amount']),
       leverageValue: _toDouble(map['leverage_value']),
       volumeAmount: _toDouble(map['volume_amount']),
