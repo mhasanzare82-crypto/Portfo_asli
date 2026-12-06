@@ -52,7 +52,25 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
     srcOrigin: (() => { try { return new URL(f.src, location.href).origin; } catch (_) { return 'unknown'; } })(),
     sameOrigin: (() => { try { return new URL(f.src, location.href).origin === location.origin; } catch (_) { return false; } })()
   }));
+  const positionCloseCandidates = Array.from(document.querySelectorAll('button,[role="button"]'))
+    .filter(el => visible(el) && clean(el.innerText || el.textContent, 80) === 'بستن')
+    .slice(0, 30)
+    .map((button, index) => {
+      const ancestors = [];
+      let node = button;
+      for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
+        ancestors.push({
+          depth,
+          tag: node.tagName.toLowerCase(),
+          id: clean(node.id, 80),
+          className: clean(typeof node.className === 'string' ? node.className : '', 180),
+          text: clean(node.innerText || node.textContent, 900)
+        });
+      }
+      return { index, buttonText: clean(button.innerText || button.textContent, 80), ancestors };
+    });
   return JSON.stringify({
+    positionCloseCandidates,
     capturedAt: new Date().toISOString(),
     url: location.href,
     title: document.title,
