@@ -48,7 +48,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
             if (mounted) setState(() => _progress = 100);
           },
           onWebResourceError: (error) {
-            if (!error.isForMainFrame || !mounted) return;
+            if (error.isForMainFrame != true || !mounted) return;
             setState(() => _hasError = true);
           },
           // Keep the exchange experience inside the app. LBank may use
