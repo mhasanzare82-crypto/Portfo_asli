@@ -115,7 +115,7 @@ class LBankKlineService {
     if (_disposed || generation != _generation) return;
     if (response.statusCode != 200) {
       throw HttpException(
-        'LBank K-Line HTTP \${response.statusCode}: \${response.body}',
+        'LBank K-Line HTTP ${response.statusCode}: ${response.body}',
       );
     }
 
@@ -125,7 +125,7 @@ class LBankKlineService {
     }
     if (root['code'].toString() != '200') {
       throw FormatException(
-        'LBank K-Line: \${root['message'] ?? root['code']}',
+        'LBank K-Line: ${root['message'] ?? root['code']}',
       );
     }
 
@@ -164,7 +164,7 @@ class LBankKlineService {
       socket.add(jsonEncode({
         'op': 'sub',
         'ts': DateTime.now().millisecondsSinceEpoch,
-        'tid': 'flutter-kline-\${generation}',
+        'tid': 'flutter-kline-${generation}',
         'tps': [
           {
             't': 'kline',
