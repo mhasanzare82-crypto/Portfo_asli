@@ -22,7 +22,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
 
   Uri get _futuresUri => Uri.https(
         'www.lbank.com',
-        '/en-US/futures/\${widget.symbol.trim().toLowerCase()}',
+        '/futures/${widget.symbol.trim().toLowerCase()}',
       );
 
   static const String _diagnosticScript = r'''
@@ -181,11 +181,15 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 560,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableHeight =
+            constraints.hasBoundedHeight ? constraints.maxHeight : 560.0;
+        return SizedBox(
+          height: availableHeight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
             child: Row(children: [
@@ -229,8 +233,10 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
                 )),
               )),
           ])),
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
