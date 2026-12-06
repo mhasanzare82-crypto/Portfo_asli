@@ -20,7 +20,7 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
 
   static const _readScript = r'''
 (() => {
-  const clean = v => String(v || '').replace(/\\s+/g, ' ').trim();
+  const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
   const root = document.querySelector('#futures_order_tabs');
   if (!root) return JSON.stringify({ok:false,positions:[]});
   const positions = Array.from(root.querySelectorAll('.orders_container li')).map((card,index) => {
@@ -86,7 +86,7 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
 
     final script = '''
 (() => {
-  const clean = v => String(v || '').replace(/\\s+/g, ' ').trim();
+  const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
   const expected = ${JSON.stringify(fingerprint)};
   const root = document.querySelector('#futures_order_tabs');
   if (!root) return 'POSITIONS_ROOT_MISSING';
@@ -155,12 +155,12 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
           itemBuilder:(context,index) {
             final p = _positions[index];
             final text = (p['text'] ?? '').toString();
-            final symbol = _field(text,r'([A-Z0-9().]+USDT)\\s*پرپ');
+            final symbol = _field(text,r'([A-Z0-9().]+USDT)\s*پرپ');
             final side = text.contains('شورت') ? 'شورت'
               : text.contains('لانگ') ? 'لانگ' : 'جهت نامشخص';
-            final entry = _field(text,r'قیمت ورود\\s*([0-9,.]+)');
-            final size = _field(text,r'پوزیشن‌ها\\s*([0-9,.]+\\s*[A-Z0-9().]+)');
-            final pnl = _field(text,r'سود/زیان تحقق نیافته\\s*([+-]?[0-9,.]+\\s*USDT(?:\\s*\\([^)]+\\))?)');
+            final entry = _field(text,r'قیمت ورود\s*([0-9,.]+)');
+            final size = _field(text,r'پوزیشن‌ها\s*([0-9,.]+\s*[A-Z0-9().]+)');
+            final pnl = _field(text,r'سود/زیان تحقق نیافته\s*([+-]?[0-9,.]+\s*USDT(?:\s*\\([^)]+\\))?)');
             return Card(margin:const EdgeInsets.only(bottom:8),
               child:Padding(padding:const EdgeInsets.all(10),
                 child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
