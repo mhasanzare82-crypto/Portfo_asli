@@ -87,7 +87,7 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
     final script = '''
 (() => {
   const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
-  const expected = ${JSON.stringify(fingerprint)};
+  const expected = ${jsonEncode(fingerprint)};
   const root = document.querySelector('#futures_order_tabs');
   if (!root) return 'POSITIONS_ROOT_MISSING';
   const matches = Array.from(root.querySelectorAll('.orders_container li'))
