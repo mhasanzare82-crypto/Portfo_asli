@@ -842,7 +842,6 @@ class _LBankCandlePainter extends CustomPainter {
         }
         break;
       case LBankDrawingType.trendLine:
-      case LBankDrawingType.fibonacciChannel:
         canvas.drawLine(a, b, paint);
         break;
       case LBankDrawingType.text:
