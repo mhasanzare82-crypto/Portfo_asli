@@ -84,6 +84,9 @@ class _NewTradePageState extends State<NewTradePage> {
   // کنترلرهای اصلی معامله
   // ============================================================
 
+  static const String _selectedFuturesSymbolPreferenceKey =
+      'new_trade_selected_futures_symbol';
+
   final TextEditingController _symbolController =
       TextEditingController(text: 'GOLDUSDT');
   final FocusNode _symbolFocusNode = FocusNode();
@@ -278,6 +281,8 @@ class _NewTradePageState extends State<NewTradePage> {
 
   Future<void> _loadPage() async {
     try {
+      // نماد آخرین انتخاب‌شده پیش از اتصال قیمت و ساخت نمودار بازیابی شود.
+      await _loadSelectedFuturesSymbol();
       await Future.wait([
         _loadCustomFields(),
         _loadPreTradeItems(),
@@ -300,6 +305,18 @@ class _NewTradePageState extends State<NewTradePage> {
     });
 
     _recalculate();
+  }
+
+  Future<void> _loadSelectedFuturesSymbol() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_selectedFuturesSymbolPreferenceKey)?.trim();
+    if (saved == null || saved.isEmpty) return;
+
+    final normalized = saved.toUpperCase();
+    _symbolController.value = TextEditingValue(
+      text: normalized,
+      selection: TextSelection.collapsed(offset: normalized.length),
+    );
   }
 
   Future<void> _loadSavedAssetSymbols() async {
@@ -352,6 +369,9 @@ class _NewTradePageState extends State<NewTradePage> {
     _priceChangePercent = 0;
     _recalculate();
 
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_selectedFuturesSymbolPreferenceKey, normalized);
+    if (!mounted) return;
     await _changeSymbol();
   }
 
