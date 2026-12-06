@@ -14,6 +14,16 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'assets/**'
+  pull_request:
+    branches:
+      - feature/lbank-compact-form-volume-asset-reset
+    paths:
+      - '.github/workflows/build-apk.yml'
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
   workflow_dispatch:
 
 permissions:
