@@ -38,6 +38,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   int _panOffset = 0;
   int _scaleStartCount = 70;
   Offset? _crosshair;
+  bool _rulerEnabled = false;
+  Offset? _rulerStart;
+  Offset? _rulerEnd;
   double _chartWidth = 1;
 
   String get _symbol => widget.symbol.trim().toUpperCase().isEmpty
@@ -105,12 +108,24 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    if (_rulerEnabled && details.pointerCount == 1) {
+      setState(() {
+        _rulerStart = details.localFocalPoint;
+        _rulerEnd = details.localFocalPoint;
+        _crosshair = null;
+      });
+      return;
+    }
     _scaleStartCount = _visibleCount;
     _crosshair = details.localFocalPoint;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
+    if (_rulerEnabled && details.pointerCount == 1) {
+      setState(() => _rulerEnd = details.localFocalPoint);
+      return;
+    }
     setState(() {
       if (details.pointerCount > 1) {
         _visibleCount = (_scaleStartCount / details.scale)
@@ -130,11 +145,22 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     });
   }
 
+  void _toggleRuler() {
+    setState(() {
+      _rulerEnabled = !_rulerEnabled;
+      _rulerStart = null;
+      _rulerEnd = null;
+      _crosshair = null;
+    });
+  }
+
   void _resetView() {
     setState(() {
       _visibleCount = 70;
       _panOffset = 0;
       _crosshair = null;
+      _rulerStart = null;
+      _rulerEnd = null;
     });
   }
 
@@ -226,6 +252,19 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                       ),
                     ),
                   IconButton(
+                    tooltip: _rulerEnabled
+                        ? 'غیرفعال‌کردن خط‌کش'
+                        : 'فعال‌کردن خط‌کش',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _toggleRuler,
+                    style: IconButton.styleFrom(
+                      foregroundColor: _rulerEnabled
+                          ? theme.colorScheme.primary
+                          : null,
+                    ),
+                    icon: const Icon(Icons.straighten, size: 18),
+                  ),
+                  IconButton(
                     tooltip: 'بازنشانی بزرگ‌نمایی',
                     visualDensity: VisualDensity.compact,
                     onPressed: _resetView,
@@ -286,9 +325,11 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                       onScaleStart: _onScaleStart,
                       onScaleUpdate: _onScaleUpdate,
                       onScaleEnd: (_) => setState(() {}),
-                      onTapUp: (details) => setState(
-                        () => _crosshair = details.localPosition,
-                      ),
+                      onTapUp: (details) {
+                        if (!_rulerEnabled) {
+                          setState(() => _crosshair = details.localPosition);
+                        }
+                      },
                       child: CustomPaint(
                         size: Size.infinite,
                         painter: _LBankCandlePainter(
@@ -296,6 +337,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                           visibleCount: _visibleCount,
                           panOffset: _panOffset,
                           crosshair: _crosshair,
+                          rulerStart: _rulerStart,
+                          rulerEnd: _rulerEnd,
                           textColor: theme.colorScheme.onSurface,
                           gridColor: theme.dividerColor.withValues(alpha: 0.55),
                         ),
@@ -338,6 +381,8 @@ class _LBankCandlePainter extends CustomPainter {
     required this.visibleCount,
     required this.panOffset,
     required this.crosshair,
+    required this.rulerStart,
+    required this.rulerEnd,
     required this.textColor,
     required this.gridColor,
   });
@@ -346,6 +391,8 @@ class _LBankCandlePainter extends CustomPainter {
   final int visibleCount;
   final int panOffset;
   final Offset? crosshair;
+  final Offset? rulerStart;
+  final Offset? rulerEnd;
   final Color textColor;
   final Color gridColor;
 
@@ -515,6 +562,117 @@ class _LBankCandlePainter extends CustomPainter {
         maxWidth: plotWidth,
       );
     }
+
+    if (rulerStart != null && rulerEnd != null) {
+      _paintRuler(
+        canvas,
+        size,
+        rulerStart!,
+        rulerEnd!,
+        visible,
+        leftPad,
+        plotWidth,
+        topPad,
+        candleHeight,
+        minPrice,
+        maxPrice,
+        textStyle,
+      );
+    }
+  }
+
+  void _paintRuler(
+    Canvas canvas,
+    Size size,
+    Offset startPoint,
+    Offset endPoint,
+    List<LBankKline> visible,
+    double leftPad,
+    double plotWidth,
+    double topPad,
+    double candleHeight,
+    double minPrice,
+    double maxPrice,
+    TextStyle textStyle,
+  ) {
+    final plotRight = leftPad + plotWidth;
+    final plotBottom = topPad + candleHeight;
+    if (startPoint.dx < leftPad || startPoint.dx > plotRight ||
+        endPoint.dx < leftPad || endPoint.dx > plotRight ||
+        startPoint.dy < topPad || startPoint.dy > plotBottom ||
+        endPoint.dy < topPad || endPoint.dy > plotBottom) {
+      return;
+    }
+
+    final priceRange = maxPrice - minPrice;
+    double priceAt(Offset point) =>
+        maxPrice - (point.dy - topPad) / candleHeight * priceRange;
+    final startPrice = priceAt(startPoint);
+    final endPrice = priceAt(endPoint);
+    final delta = endPrice - startPrice;
+    final percent = startPrice == 0 ? 0.0 : delta / startPrice * 100;
+    final slot = plotWidth / visible.length;
+    int candleIndex(Offset point) =>
+        ((point.dx - leftPad) / slot).floor().clamp(0, visible.length - 1);
+    final startIndex = candleIndex(startPoint);
+    final endIndex = candleIndex(endPoint);
+    final candleCount = (endIndex - startIndex).abs();
+    final duration = visible[startIndex].time
+        .difference(visible[endIndex].time)
+        .abs();
+
+    final linePaint = Paint()
+      ..color = const Color(0xFFFFB74D)
+      ..strokeWidth = 1.8
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(startPoint, endPoint, linePaint);
+    final markerPaint = Paint()..color = const Color(0xFFFFB74D);
+    canvas.drawCircle(startPoint, 4, markerPaint);
+    canvas.drawCircle(endPoint, 4, markerPaint);
+
+    String durationText;
+    if (duration.inDays > 0) {
+      durationText = '${duration.inDays}d ${duration.inHours.remainder(24)}h';
+    } else if (duration.inHours > 0) {
+      durationText = '${duration.inHours}h ${duration.inMinutes.remainder(60)}m';
+    } else if (duration.inMinutes > 0) {
+      durationText = '${duration.inMinutes}m';
+    } else {
+      durationText = '${duration.inSeconds}s';
+    }
+    final deltaText = '${delta >= 0 ? '+' : ''}${_formatPrice(delta)}';
+    final info = '$deltaText  (${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(2)}%)  •  $candleCount کندل  •  $durationText';
+    final infoY = (math.min(startPoint.dy, endPoint.dy) - 19)
+        .clamp(topPad, plotBottom - 16)
+        .toDouble();
+    final bg = Paint()..color = const Color(0xEE20242B);
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: info,
+        style: textStyle.copyWith(
+          color: Colors.white,
+          fontSize: 8,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: math.max(1, plotWidth - 8));
+    final infoX = (math.min(startPoint.dx, endPoint.dx))
+        .clamp(leftPad + 2, math.max(leftPad + 2, plotRight - textPainter.width - 8))
+        .toDouble();
+    final rect = Rect.fromLTWH(
+      infoX - 3,
+      infoY - 1,
+      textPainter.width + 6,
+      textPainter.height + 2,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+      bg,
+    );
+    textPainter.paint(canvas, Offset(infoX, infoY));
   }
 
   String _formatPrice(double value) {
