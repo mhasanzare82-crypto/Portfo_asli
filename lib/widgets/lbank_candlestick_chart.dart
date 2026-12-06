@@ -446,7 +446,7 @@ class _LBankCandlePainter extends CustomPainter {
 
       final volumeBarHeight = maxVolume <= 0
           ? 0.0
-          : candle.volume / maxVolume * math.max(1, volumeHeight);
+          : candle.volume / maxVolume * math.max(1.0, volumeHeight);
       canvas.drawRect(
         Rect.fromLTRB(
           x - bodyWidth / 2,
