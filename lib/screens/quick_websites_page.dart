@@ -10,11 +10,13 @@ class QuickWebsitesPage extends StatefulWidget {
   final bool embedded;
   final Widget? lbankContent;
   final Widget? afterSitesContent;
+  final WebViewController? lbankController;
   const QuickWebsitesPage({
     super.key,
     this.embedded = false,
     this.lbankContent,
     this.afterSitesContent,
+    this.lbankController,
   });
   @override
   State<QuickWebsitesPage> createState() => _QuickWebsitesPageState();
@@ -186,6 +188,7 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
           name: site['name'] ?? 'سایت',
           url: _key(site),
           content: isLBank ? widget.lbankContent : null,
+          lbankController: isLBank ? widget.lbankController : null,
         ),
       ),
     );
@@ -206,6 +209,14 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
               Expanded(
                   child: Text(site['name'] ?? 'سایت',
                       style: const TextStyle(fontWeight: FontWeight.bold))),
+              if (isLBank)
+                IconButton(
+                  tooltip: 'تازه‌سازی LBank',
+                  onPressed: widget.lbankController == null
+                      ? null
+                      : () => widget.lbankController!.reload(),
+                  icon: const Icon(Icons.refresh),
+                ),
               if (!isLBank) ...[
                 IconButton(
                     tooltip: 'ویرایش سایت',
@@ -341,10 +352,12 @@ class _FullScreenSite extends StatefulWidget {
   final String name;
   final String url;
   final Widget? content;
+  final WebViewController? lbankController;
   const _FullScreenSite({
     required this.name,
     required this.url,
     this.content,
+    this.lbankController,
   });
   @override
   State<_FullScreenSite> createState() => _FullScreenSiteState();
@@ -368,6 +381,12 @@ class _FullScreenSiteState extends State<_FullScreenSite> {
         appBar: AppBar(
           title: Text(widget.name),
           actions: [
+            if (widget.lbankController != null)
+              IconButton(
+                tooltip: 'تازه‌سازی LBank',
+                onPressed: () => widget.lbankController!.reload(),
+                icon: const Icon(Icons.refresh),
+              ),
             IconButton(
               tooltip: 'بازگشت به حالت عادی',
               onPressed: () => Navigator.pop(context),
