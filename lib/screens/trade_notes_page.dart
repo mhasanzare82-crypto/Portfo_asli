@@ -110,6 +110,8 @@ class _NewTradePageState extends State<NewTradePage> {
   final TextEditingController _entryController = TextEditingController();
   final TextEditingController _liquidationPriceController = TextEditingController();
   final TextEditingController _maintenanceMarginRatioController = TextEditingController();
+  final TextEditingController _lbankFeeController = TextEditingController();
+  final TextEditingController _lbankBudgetCostController = TextEditingController();
 
   final TextEditingController _exitController = TextEditingController();
 
@@ -3576,6 +3578,10 @@ class _NewTradePageState extends State<NewTradePage> {
           Row(children: [
             _lbankCompactField(label: 'نسبت مارجین نگهداری', controller: _maintenanceMarginRatioController, suffix: '%'),
             const SizedBox(width: 5),
+            _lbankCompactField(label: 'کارمزد', controller: _lbankFeeController),
+            const SizedBox(width: 5),
+            _lbankCompactField(label: 'هزینه بودجه', controller: _lbankBudgetCostController),
+            const SizedBox(width: 5),
             Expanded(child: Column(children: [
               const Text('Asset', style: TextStyle(fontSize: 8, height: 1.0)),
               const SizedBox(height: 2),
@@ -3628,6 +3634,8 @@ class _NewTradePageState extends State<NewTradePage> {
     final leverage = _toDoubleNullable(_leverageController.text);
     final liquidation = _toDoubleNullable(_liquidationPriceController.text);
     final maintenanceRatio = _toDoubleNullable(_maintenanceMarginRatioController.text) ?? 0;
+    final fee = _toDoubleNullable(_lbankFeeController.text) ?? 0;
+    final budgetCost = _toDoubleNullable(_lbankBudgetCostController.text) ?? 0;
     if (symbol.isEmpty || !assetOptionsContains(symbol)) {
       _showMessage('ابتدا دارایی معتبر را انتخاب کن.');
       return;
@@ -3636,7 +3644,7 @@ class _NewTradePageState extends State<NewTradePage> {
       _showMessage('قیمت ورود، مارجین و اهرم باید مقدار معتبر و بیشتر از صفر داشته باشند.');
       return;
     }
-    if (liquidation == null || liquidation <= 0 || maintenanceRatio < 0) {
+    if (liquidation == null || liquidation <= 0 || maintenanceRatio < 0 || fee < 0 || budgetCost < 0) {
       _showMessage('قیمت لیکوئید و نسبت مارجین نگهداری را بررسی کن.');
       return;
     }
@@ -3652,12 +3660,13 @@ class _NewTradePageState extends State<NewTradePage> {
         marginMode: _marginMode,
         liquidationPrice: liquidation,
         maintenanceMarginRatio: maintenanceRatio,
+        budgetCost: budgetCost,
         marginAmount: margin,
         leverageValue: leverage,
         volumeAmount: margin * leverage,
         dollarRate: _toDouble(_dollarRateController.text),
         feePerHundred: 0,
-        tradeFee: 0,
+        tradeFee: fee,
         entryPrice: entry,
         exitPrice: null,
         stopPrice: null,
@@ -4855,6 +4864,8 @@ class _NewTradePageState extends State<NewTradePage> {
     _entryController.dispose();
     _liquidationPriceController.dispose();
     _maintenanceMarginRatioController.dispose();
+    _lbankFeeController.dispose();
+    _lbankBudgetCostController.dispose();
     _exitController.dispose();
     _stopController.dispose();
     _targetController.dispose();
