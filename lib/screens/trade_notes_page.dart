@@ -167,6 +167,7 @@ class _NewTradePageState extends State<NewTradePage> {
   double? _livePrice;
 
   double _volume = 0;
+  bool _useManualVolumeFromLBank = false;
   double _tradeFee = 0;
 
   double _riskDistance = 0;
@@ -718,7 +719,12 @@ class _NewTradePageState extends State<NewTradePage> {
     // Volume = Margin × Leverage
     // ==========================================================
 
-    final double volume = margin > 0 && leverage > 0 ? margin * leverage : 0.0;
+    final enteredVolume = _toDouble(_volumeController.text);
+    final double volume = _useManualVolumeFromLBank && enteredVolume > 0
+        ? enteredVolume
+        : margin > 0 && leverage > 0
+            ? margin * leverage
+            : 0.0;
 
     final formattedVolume = _formatNumber(volume);
 
@@ -3531,11 +3537,19 @@ class _NewTradePageState extends State<NewTradePage> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _compactNumberField(
+                child: TextField(
                   controller: _volumeController,
-                  label: 'حجم',
-                  englishLabel: 'Volume',
-                  readOnly: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: _inputDecoration(
+                    label: 'حجم',
+                    englishLabel: 'Volume',
+                  ),
+                  onChanged: (value) {
+                    _useManualVolumeFromLBank = value.trim().isNotEmpty;
+                    _recalculate();
+                  },
                 ),
               ),
               const SizedBox(width: 8),
@@ -3549,7 +3563,17 @@ class _NewTradePageState extends State<NewTradePage> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () {
+                _useManualVolumeFromLBank = false;
+                _recalculate();
+              },
+              icon: const Icon(Icons.calculate_outlined, size: 17),
+              label: const Text('محاسبه خودکار حجم از مارجین × اهرم'),
+            ),
+          ),
           _compactNumberField(
             controller: _feeController,
             label: 'کارمزد درصدی',
