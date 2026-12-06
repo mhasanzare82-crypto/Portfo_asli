@@ -1286,8 +1286,8 @@ class _NewTradePageState extends State<NewTradePage> {
       final exitTime = isClosed ? DateTime.now() : null;
       final finalPnl = isClosed
           ? _volume * ((_direction == TradeDirection.long
-                  ? exit - entry
-                  : entry - exit) /
+                  ? exit! - entry
+                  : entry - exit!) /
               entry) -
               _tradeFee
           : 0.0;
@@ -1296,7 +1296,7 @@ class _NewTradePageState extends State<NewTradePage> {
           ? finalPnl.abs() / _riskValue
           : 0.0;
       final finalDuration = isClosed
-          ? exitTime!.difference(_entryTime).inSeconds.clamp(0, 2147483647)
+          ? exitTime!.difference(_entryTime).inSeconds.clamp(0, 2147483647).toInt()
           : _durationSeconds;
 
       final trade = Trade(
