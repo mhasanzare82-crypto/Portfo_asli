@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../widgets/lbank_positions_panel.dart';
+
 /// LBank Futures with a read-only DOM diagnostic.
 /// It never reads input values, submits forms, or triggers trading actions.
 class LBankFuturesChartPage extends StatefulWidget {
@@ -19,6 +21,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
   int _progress = 0;
   bool _hasError = false;
   bool _scanning = false;
+  final GlobalKey<LBankPositionsPanelState> _positionsKey = GlobalKey<LBankPositionsPanelState>();
 
   Uri get _futuresUri => Uri.https(
         'www.lbank.com',
@@ -104,7 +107,12 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
         onPageStarted: (_) {
           if (mounted) setState(() { _hasError = false; _progress = 0; });
         },
-        onPageFinished: (_) { if (mounted) setState(() => _progress = 100); },
+        onPageFinished: (_) {
+          if (mounted) setState(() => _progress = 100);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _positionsKey.currentState?.refreshFromHost();
+          });
+        },
         onWebResourceError: (e) {
           if (e.isForMainFrame == true && mounted) setState(() => _hasError = true);
         },
@@ -232,7 +240,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
           ),
           if (_progress < 100)
             LinearProgressIndicator(value: _progress == 0 ? null : _progress / 100, minHeight: 2),
-          Expanded(child: Stack(children: [
+          Expanded(flex: 3, child: Stack(children: [
             WebViewWidget(controller: _controller),
             if (_hasError)
               Positioned.fill(child: Material(
@@ -251,6 +259,14 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
                 )),
               )),
           ])),
+          const Divider(height: 1),
+          Expanded(
+            flex: 2,
+            child: LBankPositionsPanel(
+              key: _positionsKey,
+              controller: _controller,
+            ),
+          ),
             ],
           ),
         );
