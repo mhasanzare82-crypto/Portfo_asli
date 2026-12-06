@@ -65,7 +65,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     if (oldWidget.symbol.trim().toUpperCase() != _symbol) {
       _panOffset = 0;
       _crosshair = null;
-      _load();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
     }
   }
 
