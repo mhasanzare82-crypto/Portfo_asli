@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - build/first-apk
+      - feature/lbank-futures-webview-chart
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
