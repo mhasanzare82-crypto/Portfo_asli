@@ -35,6 +35,7 @@ import '../repositories/note_tag_repository.dart';
 import 'new_trade_note_page.dart';
 import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
+import '../widgets/lbank_candlestick_chart.dart';
 import 'lbank_futures_chart_page.dart';
 import '../widgets/lbank_positions_panel.dart';
 
@@ -4895,6 +4896,14 @@ class _NewTradePageState extends State<NewTradePage> {
                   30,
                 ),
                 children: [
+                  // نمودار مستقل کندلی LBank؛ نماد آن از دارایی انتخاب‌شده در فرم معامله پیروی می‌کند.
+                  LBankCandlestickChart(
+                    key: const ValueKey('lbank-independent-kline-chart'),
+                    symbol: _symbolController.text.trim().isEmpty
+                        ? 'GOLDUSDT'
+                        : _symbolController.text.trim().toUpperCase(),
+                  ),
+
                   // خلاصه سه ردیفی
                   _buildTopSummarySection(),
 
