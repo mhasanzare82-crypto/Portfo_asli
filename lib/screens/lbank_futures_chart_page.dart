@@ -217,28 +217,6 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
-            child: Row(children: [
-              const Icon(Icons.candlestick_chart, size: 20),
-              const SizedBox(width: 8),
-              Expanded(child: Text(
-                '${widget.symbol.toUpperCase()} • LBank Futures',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              )),
-              IconButton(
-                tooltip: 'تشخیص ساختار صفحه LBank',
-                onPressed: _scanning || _progress < 100 ? null : _scanDom,
-                icon: _scanning
-                    ? const SizedBox(width: 18, height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.document_scanner_outlined),
-              ),
-              IconButton(tooltip: 'بارگذاری مجدد نمودار', onPressed: _reload,
-                icon: const Icon(Icons.refresh)),
-            ]),
-          ),
           if (_progress < 100)
             LinearProgressIndicator(value: _progress == 0 ? null : _progress / 100, minHeight: 2),
           Expanded(flex: 3, child: Stack(children: [
