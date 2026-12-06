@@ -113,14 +113,16 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       if (details.pointerCount > 1) {
         _visibleCount = (_scaleStartCount / details.scale)
             .round()
-            .clamp(25, 180);
+            .clamp(25, 180)
+            .toInt();
       } else {
         final shift = (-details.focalPointDelta.dx /
                 math.max(1, _chartWidth) *
                 _visibleCount)
             .round();
         _panOffset = (_panOffset + shift)
-            .clamp(0, math.max(0, _candles.length - 25));
+            .clamp(0, math.max(0, _candles.length - 25))
+            .toInt();
       }
       _crosshair = details.localFocalPoint;
     });
@@ -491,7 +493,8 @@ class _LBankCandlePainter extends CustomPainter {
       );
       final index = ((crosshair!.dx - leftPad) / slot)
           .floor()
-          .clamp(0, visible.length - 1);
+          .clamp(0, visible.length - 1)
+          .toInt();
       final selected = visible[index];
       _drawText(
         canvas,
@@ -501,7 +504,7 @@ class _LBankCandlePainter extends CustomPainter {
         textStyle.copyWith(fontWeight: FontWeight.bold),
         maxWidth: labelWidth,
       );
-      final info = 'O \${_formatPrice(selected.open)}  H \${_formatPrice(selected.high)}  L \${_formatPrice(selected.low)}  C \${_formatPrice(selected.close)}';
+      final info = 'O ${_formatPrice(selected.open)}  H ${_formatPrice(selected.high)}  L ${_formatPrice(selected.low)}  C ${_formatPrice(selected.close)}';
       _drawText(
         canvas,
         info,
@@ -520,8 +523,8 @@ class _LBankCandlePainter extends CustomPainter {
 
   String _formatTime(DateTime time) {
     final local = time.toLocal();
-    return '\${local.month.toString().padLeft(2, '0')}/\${local.day.toString().padLeft(2, '0')} '
-        '\${local.hour.toString().padLeft(2, '0')}:\${local.minute.toString().padLeft(2, '0')}';
+    return '${local.month.toString().padLeft(2, '0')}/${local.day.toString().padLeft(2, '0')} '
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
   void _drawText(
@@ -536,7 +539,7 @@ class _LBankCandlePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: math.max(1, maxWidth));
+    )..layout(maxWidth: math.max(1.0, maxWidth));
     painter.paint(canvas, offset);
   }
 
