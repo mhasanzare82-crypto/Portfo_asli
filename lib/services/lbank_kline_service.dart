@@ -98,11 +98,17 @@ class LBankKlineService {
   }
 
   Future<void> _loadHistory(int generation) async {
+    // LBank V3 requires the current Unix timestamp in nanoseconds
+    // in the ex-timestamp request header (milliseconds are not accepted).
+    final requestTimestampNs =
+        (DateTime.now().microsecondsSinceEpoch * 1000).toString();
+
     final response = await http.post(
       Uri.parse(_restUrl),
-      headers: const {
+      headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
+        'ex-timestamp': requestTimestampNs,
       },
       body: jsonEncode({
         'category': 'linear',
