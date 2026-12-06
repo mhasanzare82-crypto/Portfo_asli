@@ -123,12 +123,6 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
       RegExp(pattern,caseSensitive:false).firstMatch(text)?.group(1)?.trim() ?? '—';
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
-  }
-
-  @override
   Widget build(BuildContext context) => Container(
     color: Theme.of(context).colorScheme.surface,
     child: Column(children: [
@@ -149,7 +143,9 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
         const Padding(padding:EdgeInsets.all(10),
           child:Text('در حال حاضر پوزیشن بازی پیدا نشد.',textAlign:TextAlign.center))
       else
-        Expanded(child:ListView.builder(
+        ListView.builder(
+          shrinkWrap:true,
+          physics:const NeverScrollableScrollPhysics(),
           padding:const EdgeInsets.fromLTRB(8,0,8,8),
           itemCount:_positions.length,
           itemBuilder:(context,index) {
@@ -187,6 +183,6 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
                     onPressed:p['hasClose'] == true ? () => _requestClose(p) : null,
                     icon:const Icon(Icons.close,size:17),label:const Text('بستن'))),
                 ])));
-          })),
+          }),
     ]));
 }
