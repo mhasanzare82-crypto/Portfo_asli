@@ -4,24 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../widgets/lbank_positions_panel.dart';
-
 /// LBank Futures with a read-only DOM diagnostic.
 /// It never reads input values, submits forms, or triggers trading actions.
 class LBankFuturesChartPage extends StatefulWidget {
-  const LBankFuturesChartPage({super.key, required this.symbol});
+  const LBankFuturesChartPage({
+    super.key,
+    required this.symbol,
+    required this.controller,
+    this.onPageLoaded,
+  });
   final String symbol;
+  final WebViewController controller;
+  final VoidCallback? onPageLoaded;
 
   @override
   State<LBankFuturesChartPage> createState() => _LBankFuturesChartPageState();
 }
 
 class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
-  late final WebViewController _controller;
   int _progress = 0;
   bool _hasError = false;
   bool _scanning = false;
-  final GlobalKey<LBankPositionsPanelState> _positionsKey = GlobalKey<LBankPositionsPanelState>();
 
   Uri get _futuresUri => Uri.https(
         'www.lbank.com',
@@ -99,7 +102,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
+    widget.controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF101318))
       ..setNavigationDelegate(NavigationDelegate(
@@ -109,9 +112,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
         },
         onPageFinished: (_) {
           if (mounted) setState(() => _progress = 100);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _positionsKey.currentState?.refreshFromHost();
-          });
+          widget.onPageLoaded?.call();
         },
         onWebResourceError: (e) {
           if (e.isForMainFrame == true && mounted) setState(() => _hasError = true);
@@ -135,21 +136,21 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
     if (oldWidget.symbol.trim().toLowerCase() != widget.symbol.trim().toLowerCase()) {
       _hasError = false;
       _progress = 0;
-      _controller.loadRequest(_futuresUri);
+      widget.controller.loadRequest(_futuresUri);
     }
   }
 
   Future<void> _reload() async {
     if (!mounted) return;
     setState(() { _hasError = false; _progress = 0; });
-    await _controller.reload();
+    await widget.controller.reload();
   }
 
   Future<void> _scanDom() async {
     if (_scanning || !mounted) return;
     setState(() => _scanning = true);
     try {
-      final result = await _controller.runJavaScriptReturningResult(_diagnosticScript);
+      final result = await widget.controller.runJavaScriptReturningResult(_diagnosticScript);
       dynamic decoded = result;
       if (decoded is String) {
         try {
@@ -241,7 +242,7 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
           if (_progress < 100)
             LinearProgressIndicator(value: _progress == 0 ? null : _progress / 100, minHeight: 2),
           Expanded(flex: 3, child: Stack(children: [
-            WebViewWidget(controller: _controller),
+            WebViewWidget(controller: widget.controller),
             if (_hasError)
               Positioned.fill(child: Material(
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -259,14 +260,6 @@ class _LBankFuturesChartPageState extends State<LBankFuturesChartPage> {
                 )),
               )),
           ])),
-          const Divider(height: 1),
-          Expanded(
-            flex: 2,
-            child: LBankPositionsPanel(
-              key: _positionsKey,
-              controller: _controller,
-            ),
-          ),
             ],
           ),
         );
