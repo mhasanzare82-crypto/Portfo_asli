@@ -158,8 +158,10 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
             final symbol = _field(text,r'([A-Z0-9().]+USDT)\s*پرپ');
             final side = text.contains('شورت') ? 'شورت'
               : text.contains('لانگ') ? 'لانگ' : 'جهت نامشخص';
-            final entry = _field(text,r'قیمت ورود\s*([0-9,.]+)');
+            final entry = _field(text,r'قیمت ورودی\s*([0-9,.]+)');
             final size = _field(text,r'پوزیشن‌ها\s*([0-9,.]+\s*[A-Z0-9().]+)');
+            final leverage = _field(text,r'([0-9]+x)');
+            final margin = _field(text,r'مارجین\s*([0-9,.]+\s*USDT)');
             final pnl = _field(text,r'سود/زیان تحقق نیافته\s*([+-]?[0-9,.]+\s*USDT(?:\s*\\([^)]+\\))?)');
             return Card(margin:const EdgeInsets.only(bottom:8),
               child:Padding(padding:const EdgeInsets.all(10),
@@ -174,6 +176,8 @@ class LBankPositionsPanelState extends State<LBankPositionsPanel> {
                   Wrap(alignment:WrapAlignment.spaceBetween,spacing:12,runSpacing:5,children:[
                     Text('مقدار: $size',textDirection:TextDirection.rtl),
                     Text('ورود: $entry',textDirection:TextDirection.rtl),
+                    Text('اهرم: $leverage',textDirection:TextDirection.rtl),
+                    Text('مارجین: $margin',textDirection:TextDirection.rtl),
                     Text('سود/زیان: $pnl',textDirection:TextDirection.rtl),
                   ]),
                   const SizedBox(height:8),
