@@ -2889,31 +2889,7 @@ class _NewTradePageState extends State<NewTradePage> {
                       );
                     },
                   ),
-                  const SizedBox(height: 5),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 34,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        final symbol = _symbolController.text.trim().toUpperCase();
-                        if (symbol.isEmpty) {
-                          _showMessage('ابتدا نماد معاملاتی را انتخاب کن.');
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => LBankFuturesChartPage(symbol: symbol),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.candlestick_chart, size: 16),
-                      label: const Text('نمودار Futures در LBank', style: TextStyle(fontSize: 10)),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ),
+
                 ],
               ),
             ),
@@ -4564,6 +4540,15 @@ class _NewTradePageState extends State<NewTradePage> {
 
                   // زمان ثبت معامله
                   _buildTradeTimeSection(),
+
+                  // نمودار Futures همیشه در انتهای فرم نمایش داده می‌شود.
+                  const SizedBox(height: 16),
+                  LBankFuturesChartPage(
+                    symbol: _symbolController.text.trim().isEmpty
+                        ? 'GOLDUSDT'
+                        : _symbolController.text.trim().toUpperCase(),
+                  ),
+                  const SizedBox(height: 12),
                 ],
               ),
             ),
