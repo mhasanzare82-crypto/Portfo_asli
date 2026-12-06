@@ -2531,7 +2531,7 @@ class _NewTradePageState extends State<NewTradePage> {
             Expanded(
               child: metricBox(
                 'ضرر معامله',
-                '${_formatMoney(tradeLoss)} $',
+                '${_formatMoney(tradeLoss)} \,
                 valueColor: AppColors.loss,
               ),
             ),
@@ -2539,7 +2539,7 @@ class _NewTradePageState extends State<NewTradePage> {
             Expanded(
               child: metricBox(
                 'سود معامله',
-                '${_formatMoney(tradeProfit)} $',
+                '${_formatMoney(tradeProfit)} \,
                 valueColor: AppColors.profit,
               ),
             ),
@@ -2565,7 +2565,7 @@ class _NewTradePageState extends State<NewTradePage> {
             Expanded(
               child: metricBox(
                 'PNL',
-                '${_formatMoney(_livePnl)} $',
+                '${_formatMoney(_livePnl)} \,
                 valueColor: _livePnl > 0
                     ? AppColors.profit
                     : _livePnl < 0
