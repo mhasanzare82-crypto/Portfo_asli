@@ -8,6 +8,8 @@ on:
       - feature/lbank-positions-webview-panel
       - feature/lbank-compact-form-volume-asset-reset
       - feature/trading-chart-cabin-calculator-refinement
+      - integration/trade-pnl-live-history
+      - main
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
