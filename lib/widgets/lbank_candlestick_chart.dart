@@ -56,6 +56,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   String? _selectedDrawingId;
   Offset? _drawingStart;
   Offset? _drawingEnd;
+  final List<Offset> _trianglePoints = [];
   Timer? _toolTapTimer;
   int _toolTapCount = 0;
   List<double> _fibRetracementLevels = const [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -108,6 +109,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       _rulerEnd = null;
       _drawingStart = null;
       _drawingEnd = null;
+      _trianglePoints.clear();
     });
   }
 
@@ -401,6 +403,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    // Triangle is tap-sequenced (three independent taps), not a drag gesture.
+    if (_activeTool == LBankDrawingType.triangle) return;
     if (_activeTool != null && details.pointerCount == 1) {
       setState(() {
         _drawingStart = details.localFocalPoint;
@@ -451,6 +455,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
+    if (_activeTool == LBankDrawingType.triangle) return;
     if (_activeTool != null) {
       if (details.pointerCount == 1) {
         setState(() => _drawingEnd = details.localFocalPoint);
@@ -551,6 +556,37 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       final y = topPad + (high - point.price) / (high - low) * candleHeight;
       return Offset(x, y);
     }).toList(growable: false);
+  }
+
+  void _handleTriangleTap(Offset screenPoint, Size size) {
+    final marketPoint = _screenToMarketPoint(screenPoint, size);
+    if (marketPoint == null) return;
+
+    if (_trianglePoints.length < 2) {
+      setState(() => _trianglePoints.add(screenPoint));
+      return;
+    }
+
+    final anchors = <LBankChartPoint>[
+      ..._trianglePoints,
+      screenPoint,
+    ].map((point) => _screenToMarketPoint(point, size)).whereType<LBankChartPoint>().toList(growable: false);
+    if (anchors.length != 3) return;
+
+    final drawing = LBankChartDrawing(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      type: LBankDrawingType.triangle,
+      anchors: anchors,
+    );
+    setState(() {
+      _drawings = [..._drawings, drawing];
+      _selectedDrawingId = drawing.id;
+      _trianglePoints.clear();
+      _activeTool = null;
+      _drawingStart = null;
+      _drawingEnd = null;
+    });
+    _saveDrawings();
   }
 
   void _finishDrawing(Size size) {
@@ -673,9 +709,17 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
         continue;
       }
       final a = points.first, b = points.last;
-      final rect = Rect.fromPoints(a, b).inflate(16);
+      final bounds = drawing.type == LBankDrawingType.triangle
+          ? Rect.fromLTRB(
+              points.map((p) => p.dx).reduce(math.min),
+              points.map((p) => p.dy).reduce(math.min),
+              points.map((p) => p.dx).reduce(math.max),
+              points.map((p) => p.dy).reduce(math.max),
+            )
+          : Rect.fromPoints(a, b);
+      final rect = bounds.inflate(16);
       if (rect.contains(position) ||
-          (position - a).distance < 18 || (position - b).distance < 18) {
+          points.any((p) => (position - p).distance < 18)) {
         return drawing.id;
       }
     }
@@ -786,7 +830,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           onScaleStart: _onScaleStart,
           onScaleUpdate: _onScaleUpdate,
           onScaleEnd: (_) {
-            if (_activeTool != null) {
+            if (_activeTool != null &&
+                _activeTool != LBankDrawingType.triangle) {
               _finishDrawing(constraints.biggest);
             } else if (_drawingDragMode != _DrawingDragMode.none) {
               _drawingDragMode = _DrawingDragMode.none;
@@ -797,7 +842,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             if (mounted) setState(() {});
           },
           onTapUp: (details) {
-            if (_activeTool == LBankDrawingType.longPosition ||
+            if (_activeTool == LBankDrawingType.triangle) {
+              _handleTriangleTap(details.localPosition, constraints.biggest);
+            } else if (_activeTool == LBankDrawingType.longPosition ||
                 _activeTool == LBankDrawingType.shortPosition) {
               // Position tools are tap-to-place: the first tap fixes Entry,
               // then the initial SL/TP offsets are generated automatically.
@@ -825,6 +872,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               selectedDrawingId: _selectedDrawingId,
               draftStart: _drawingStart,
               draftEnd: _drawingEnd,
+              draftTrianglePoints: _trianglePoints,
               activeTool: _activeTool,
               fibRetracementLevels: _fibRetracementLevels,
               fibExtensionLevels: _fibExtensionLevels,
@@ -943,6 +991,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                         _activeTool = null;
                         _drawingStart = null;
                         _drawingEnd = null;
+                        _trianglePoints.clear();
                       }),
                       icon: const Icon(Icons.close, size: 17),
                     ),
@@ -968,6 +1017,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ],
               ),
             ),
+            if (_activeTool == LBankDrawingType.triangle)
+              const Padding(
+                padding: EdgeInsets.only(top: 3, bottom: 3),
+                child: Text(
+                  'برای رسم مثلث، سه نقطه را به‌ترتیب روی نمودار لمس کن.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                ),
+              ),
             const SizedBox(height: 4),
             if (_error != null && _candles.isEmpty)
               SizedBox(
@@ -1053,6 +1111,7 @@ class _LBankCandlePainter extends CustomPainter {
     required this.selectedDrawingId,
     required this.draftStart,
     required this.draftEnd,
+    required this.draftTrianglePoints,
     required this.activeTool,
     required this.fibRetracementLevels,
     required this.fibExtensionLevels,
@@ -1070,6 +1129,7 @@ class _LBankCandlePainter extends CustomPainter {
   final String? selectedDrawingId;
   final Offset? draftStart;
   final Offset? draftEnd;
+  final List<Offset> draftTrianglePoints;
   final LBankDrawingType? activeTool;
   final List<double> fibRetracementLevels;
   final List<double> fibExtensionLevels;
@@ -1328,6 +1388,19 @@ class _LBankCandlePainter extends CustomPainter {
       );
     }
 
+    if (activeTool == LBankDrawingType.triangle && draftTrianglePoints.isNotEmpty) {
+      final previewPaint = Paint()
+        ..color = const Color(0xFFFFB74D)
+        ..strokeWidth = 1.8
+        ..style = PaintingStyle.stroke;
+      for (final point in draftTrianglePoints) {
+        canvas.drawCircle(point, 4, previewPaint);
+      }
+      if (draftTrianglePoints.length >= 2) {
+        canvas.drawLine(draftTrianglePoints[0], draftTrianglePoints[1], previewPaint);
+      }
+    }
+
     if (rulerStart != null && rulerEnd != null) {
       _paintRuler(
         canvas,
@@ -1463,8 +1536,16 @@ class _LBankCandlePainter extends CustomPainter {
         canvas.drawLine(Offset(4, a.dy), Offset(size.width - 68, a.dy), paint);
         break;
       case LBankDrawingType.triangle:
-        final path = Path()..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy)..lineTo(a.dx, b.dy)..close();
-        canvas.drawPath(path, paint);
+        if (thirdAnchor == null) {
+          canvas.drawLine(a, b, paint);
+        } else {
+          final path = Path()
+            ..moveTo(a.dx, a.dy)
+            ..lineTo(b.dx, b.dy)
+            ..lineTo(thirdAnchor.dx, thirdAnchor.dy)
+            ..close();
+          canvas.drawPath(path, paint);
+        }
         break;
       case LBankDrawingType.longPosition:
       case LBankDrawingType.shortPosition:
