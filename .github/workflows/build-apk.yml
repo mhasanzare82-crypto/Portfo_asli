@@ -1,5 +1,5 @@
 name: Build Android APK
-# Keep the drawing-tools feature branch covered by the release APK workflow; validate current chart tools on every source update.
+# Keep the drawing-tools feature branch covered by the release APK workflow; validate current chart tools on every source update. Fibonacci Channel implementation validation.
 
 on:
   push:
