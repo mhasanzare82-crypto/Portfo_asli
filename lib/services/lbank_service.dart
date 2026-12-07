@@ -51,14 +51,14 @@ class LBankService {
     }
 
     final decoded = jsonDecode(response.body);
-    final helper = LBankService();
+
     final prices = <String, double>{};
     for (final symbol in requested) {
       Map<String, dynamic>? target;
       if (decoded is List) {
-        target = helper._findSymbol(decoded, symbol);
+        target = LBankService._findSymbol(decoded, symbol);
       } else if (decoded is Map) {
-        target = helper._findSymbolAnywhere(
+        target = LBankService._findSymbolAnywhere(
           Map<String, dynamic>.from(decoded),
           symbol,
         );
