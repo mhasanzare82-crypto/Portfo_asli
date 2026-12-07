@@ -145,6 +145,7 @@ class TradeRepository {
       where: 'trade_id = ?',
       whereArgs: [tradeId],
     );
+    await TradePnlTrackingService.syncService();
   }
 
   // ============================================================
