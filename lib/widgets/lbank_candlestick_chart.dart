@@ -49,6 +49,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Offset? _crosshair;
   bool _crosshairEnabled = true;
   bool _priceAxisDragging = false;
+  bool _chartPanDragging = false;
   double _priceScale = 1.0;
   double _priceOffset = 0.0;
   bool _rulerEnabled = false;
@@ -540,6 +541,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       if (hit == null && _selectedDrawingId != null) {
         setState(() => _selectedDrawingId = null);
       }
+      if (hit == null) _chartPanDragging = true;
     }
     _scaleStartCount = _visibleCount;
     _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
@@ -568,6 +570,25 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       if (details.pointerCount == 1) {
         setState(() => _rulerEnd = details.localFocalPoint);
       }
+      return;
+    }
+    if (_chartPanDragging && details.pointerCount == 1) {
+      final end = _panOffset < 0 ? _candles.length : math.max(0, _candles.length -
+          math.min(_panOffset, math.max(0, _candles.length - _visibleCount)));
+      final start = math.max(0, end - _visibleCount);
+      final visible = _candles.sublist(start, end);
+      final priceRange = visible.isEmpty ? 0.0 :
+          visible.map((c) => c.high).reduce(math.max) - visible.map((c) => c.low).reduce(math.min);
+      final candleHeight = math.max(1.0, (_chartSize.height - 28) * 0.77);
+      final horizontalShift = (details.focalPointDelta.dx / math.max(1, _chartWidth) * _visibleCount).round();
+      setState(() {
+        _panOffset = (_panOffset + horizontalShift).clamp(
+          -(_visibleCount + 20),
+          math.max(0, _candles.length - _visibleCount) + _visibleCount + 20,
+        ).toInt();
+        if (priceRange > 0) _priceOffset -= details.focalPointDelta.dy * priceRange / candleHeight;
+        _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
+      });
       return;
     }
     if (_drawingDragMode != _DrawingDragMode.none && details.pointerCount == 1) {
@@ -613,9 +634,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 math.max(1, _chartWidth) *
                 _visibleCount)
             .round();
-        _panOffset = (_panOffset + shift)
-            .clamp(0, math.max(0, _candles.length - 25))
-            .toInt();
+        _panOffset = (_panOffset + shift).clamp(
+          -(_visibleCount + 20),
+          math.max(0, _candles.length - _visibleCount) + _visibleCount + 20,
+        ).toInt();
       }
       _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
     });
@@ -638,9 +660,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final end = math.max(0, _candles.length - _panOffset);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final end = _panOffset < 0 ? _candles.length :
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
     final start = math.max(0, end - _visibleCount);
     final visible = _candles.sublist(start, end);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
+    final trailingEmptySlots = math.max(0, -_panOffset);
     if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return const [];
     var low = visible.map((c) => c.low).reduce(math.min);
     var high = visible.map((c) => c.high).reduce(math.max);
@@ -652,13 +678,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final scaledHalfRange = (high - low) / (2 * _priceScale);
     low = center - scaledHalfRange + _priceOffset;
     high = center + scaledHalfRange + _priceOffset;
-    final slot = plotWidth / (visible.length + 20);
+    final slot = plotWidth / (_visibleCount + 20 + leadingEmptySlots + trailingEmptySlots);
     return drawing.anchors.map((point) {
       final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
       final candleIndex = index < 0
           ? visible.length - 1 + ((point.timeMs - visible.last.time.millisecondsSinceEpoch) / _intervalDurationMs).round()
           : index;
-      final x = leftPad + slot * (candleIndex + 0.5);
+      final x = leftPad + slot * (candleIndex + leadingEmptySlots - trailingEmptySlots + 0.5);
       final y = topPad + (high - point.price) / (high - low) * candleHeight;
       return Offset(x, y);
     }).toList(growable: false);
@@ -808,9 +834,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final end = math.max(0, _candles.length - _panOffset);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final end = _panOffset < 0 ? _candles.length :
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
     final start = math.max(0, end - _visibleCount);
     final visible = _candles.sublist(start, end);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
+    final trailingEmptySlots = math.max(0, -_panOffset);
     if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return null;
     var minPrice = visible.map((c) => c.low).reduce(math.min);
     var maxPrice = visible.map((c) => c.high).reduce(math.max);
@@ -827,14 +857,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     minPrice = center - scaledHalfRange + _priceOffset;
     maxPrice = center + scaledHalfRange + _priceOffset;
     final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
-    final slot = plotWidth / (visible.length + 20);
-    final index = ((point.dx - leftPad) / slot)
-        .floor()
-        .clamp(0, visible.length + 19)
-        .toInt();
-    final time = index < visible.length
-        ? visible[index].time.millisecondsSinceEpoch
-        : visible.last.time.millisecondsSinceEpoch + (index - visible.length + 1) * _intervalDurationMs;
+    final slot = plotWidth / (_visibleCount + 20 + leadingEmptySlots + trailingEmptySlots);
+    final index = ((point.dx - leftPad) / slot - leadingEmptySlots).floor();
+    final time = index < 0
+        ? visible.first.time.millisecondsSinceEpoch + index * _intervalDurationMs
+        : index < visible.length
+            ? visible[index].time.millisecondsSinceEpoch
+            : visible.last.time.millisecondsSinceEpoch + (index - visible.length + 1) * _intervalDurationMs;
     return LBankChartPoint(timeMs: time, price: price);
   }
 
@@ -843,9 +872,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final end = math.max(0, _candles.length - _panOffset);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final end = _panOffset < 0 ? _candles.length :
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
     final start = math.max(0, end - _visibleCount);
     final visible = _candles.sublist(start, end);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
+    final trailingEmptySlots = math.max(0, -_panOffset);
     if (visible.isEmpty || plotWidth <= 0) return null;
     var low = visible.map((c) => c.low).reduce(math.min);
     var high = visible.map((c) => c.high).reduce(math.max);
@@ -857,13 +890,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final scaledHalfRange = (high - low) / (2 * _priceScale);
     low = center - scaledHalfRange + _priceOffset;
     high = center + scaledHalfRange + _priceOffset;
-    final slot = plotWidth / (visible.length + 20);
+    final slot = plotWidth / (_visibleCount + 20 + leadingEmptySlots + trailingEmptySlots);
     Offset project(LBankChartPoint p) {
       final idx = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= p.timeMs);
       final i = idx < 0
           ? visible.length - 1 + ((p.timeMs - visible.last.time.millisecondsSinceEpoch) / _intervalDurationMs).round()
           : idx;
-      final x = leftPad + slot * (i + 0.5);
+      final x = leftPad + slot * (i + leadingEmptySlots - trailingEmptySlots + 0.5);
       final y = topPad + (high - p.price) / (high - low) * candleHeight;
       return Offset(x, y);
     }
@@ -1035,6 +1068,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           onScaleUpdate: _onScaleUpdate,
           onScaleEnd: (_) {
             _priceAxisDragging = false;
+            _chartPanDragging = false;
             if (_activeTool != null &&
                 _activeTool != LBankDrawingType.triangle) {
               _finishDrawing(constraints.biggest);
@@ -1244,14 +1278,40 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                     ),
                     icon: const Icon(Icons.my_location, size: 17),
                   ),
-                  IconButton(
-                    tooltip: 'بازنشانی بزرگ‌نمایی و محور قیمت',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _resetView,
-                    icon: const Icon(Icons.fit_screen, size: 17),
-                  ),
                 ],
               ),
+            ),
+            SizedBox(
+              height: 34,
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                IconButton(tooltip: 'ابزار متن', visualDensity: VisualDensity.compact,
+                  onPressed: _onTextToolbarTap,
+                  icon: Icon(Icons.text_fields, size: 19,
+                    color: _activeTool == LBankDrawingType.text ? theme.colorScheme.primary : null)),
+                IconButton(tooltip: 'ابزارهای ترسیم', visualDensity: VisualDensity.compact,
+                  onPressed: _onDrawingToolbarTap,
+                  icon: Icon(Icons.draw, size: 19,
+                    color: _activeTool != null ? theme.colorScheme.primary : null)),
+                if (_selectedDrawingId != null)
+                  IconButton(tooltip: 'ویرایش ترسیم انتخاب‌شده', visualDensity: VisualDensity.compact,
+                    onPressed: _editSelectedDrawing, icon: const Icon(Icons.tune, size: 17)),
+                if (_activeTool != null)
+                  IconButton(tooltip: 'لغو ابزار ترسیم', visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _activeTool = null; _drawingStart = null; _drawingEnd = null;
+                      _trianglePoints.clear(); _channelPoints.clear(); _pendingText = 'متن';
+                    }), icon: const Icon(Icons.close, size: 17)),
+                IconButton(tooltip: _rulerEnabled ? 'غیرفعال‌کردن خط‌کش' : 'فعال‌کردن خط‌کش',
+                  visualDensity: VisualDensity.compact, onPressed: _toggleRuler,
+                  icon: const Icon(Icons.straighten, size: 18)),
+                IconButton(tooltip: _crosshairEnabled ? 'خاموش‌کردن Crosshair' : 'روشن‌کردن Crosshair',
+                  visualDensity: VisualDensity.compact, onPressed: () => setState(() {
+                    _crosshairEnabled = !_crosshairEnabled; if (!_crosshairEnabled) _crosshair = null;
+                  }), icon: const Icon(Icons.my_location, size: 17)),
+                IconButton(tooltip: 'بازنشانی بزرگ‌نمایی و محور قیمت',
+                  visualDensity: VisualDensity.compact, onPressed: _resetView,
+                  icon: const Icon(Icons.fit_screen, size: 17)),
+              ]),
             ),
             if (_activeTool == LBankDrawingType.fibonacciChannel)
               const Padding(
@@ -1415,9 +1475,13 @@ class _LBankCandlePainter extends CustomPainter {
     final volumeTop = topPad + candleHeight + 10;
     final volumeHeight = plotHeight - candleHeight - 14;
 
-    final end = math.max(0, candles.length - panOffset);
+    final maxPanOffset = math.max(0, candles.length - visibleCount);
+    final end = panOffset < 0 ? candles.length :
+        math.max(0, candles.length - math.min(panOffset, maxPanOffset));
     final start = math.max(0, end - visibleCount);
     final visible = candles.sublist(start, end);
+    final leadingEmptySlots = math.max(0, panOffset - maxPanOffset);
+    final trailingEmptySlots = math.max(0, -panOffset);
     if (visible.isEmpty) return;
 
     var minPrice = visible.map((c) => c.low).reduce(math.min);
@@ -1438,7 +1502,7 @@ class _LBankCandlePainter extends CustomPainter {
     final maxVolume = visible.map((c) => c.volume).reduce(math.max);
     // Keep twenty candle slots empty on the right so drawings can extend
     // beyond the latest market candle without compressing the price history.
-    final slot = plotWidth / (visible.length + 20);
+    final slot = plotWidth / (visibleCount + 20 + leadingEmptySlots + trailingEmptySlots);
     final bodyWidth = math.max(1.2, math.min(8.0, slot * 0.68));
 
     final gridPaint = Paint()
@@ -1471,7 +1535,7 @@ class _LBankCandlePainter extends CustomPainter {
 
     for (var i = 0; i < visible.length; i++) {
       final candle = visible[i];
-      final x = leftPad + slot * (i + 0.5);
+      final x = leftPad + slot * (i + leadingEmptySlots - trailingEmptySlots + 0.5);
       final rising = candle.close >= candle.open;
       final color = rising ? _up : _down;
       final paint = Paint()
@@ -1587,7 +1651,7 @@ class _LBankCandlePainter extends CustomPainter {
             ? visible.length - 1 + ((point.timeMs - visible.last.time.millisecondsSinceEpoch) /
                 (visible.length > 1 ? visible.last.time.difference(visible[visible.length - 2].time).inMilliseconds : 60000)).round()
             : index;
-        final x = leftPad + slot * (candleIndex + 0.5);
+        final x = leftPad + slot * (candleIndex + leadingEmptySlots - trailingEmptySlots + 0.5);
         return Offset(x, yFor(point.price));
       }
       final a = screen(drawing.anchors.first);
