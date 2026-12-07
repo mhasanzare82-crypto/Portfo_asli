@@ -41,6 +41,15 @@ class _TradePnlCandlestickChartState
 
   Trade get _trade => widget.trade;
 
+  String get _tradeSignature => [
+        _trade.assetSymbol.trim().toUpperCase(),
+        _trade.tradeDirection.name,
+        _trade.entryPrice?.toString() ?? '',
+        _trade.volumeAmount.toString(),
+        _trade.feePerHundred.toString(),
+        _trade.tradeFee.toString(),
+      ].join('|');
+
   DateTime get _chartEnd => _trade.exitTime ?? DateTime.now();
 
   @override
@@ -87,6 +96,7 @@ class _TradePnlCandlestickChartState
     final start = _trade.entryTime;
     final end = _chartEnd.isBefore(start) ? start : _chartEnd;
     final interval = _intervalFor(end.difference(start));
+    var resolvedInterval = interval;
 
     try {
       final cached = await _historyRepository.getHistory(_trade.tradeId);
@@ -112,7 +122,7 @@ class _TradePnlCandlestickChartState
               .toList();
         }
         final rawPoints = cached['pnl_points'];
-        if (rawPoints is List) {
+        if (cached['trade_signature'] == _tradeSignature && rawPoints is List) {
           points = rawPoints
               .whereType<Map>()
               .map((row) => _PnlPoint(
@@ -134,12 +144,22 @@ class _TradePnlCandlestickChartState
             endTime: end,
             limit: 1000,
           );
-          if (fetched.isNotEmpty) candles = fetched;
+          if (fetched.isNotEmpty) {
+            candles = fetched;
+          } else if (candles.isNotEmpty) {
+            resolvedInterval =
+                cached?['candle_interval']?.toString() ?? interval;
+          }
         } finally {
           await historyService.dispose();
         }
       } catch (error) {
-        if (candles.isEmpty) _error = error.toString();
+        if (candles.isEmpty) {
+          _error = error.toString();
+        } else {
+          resolvedInterval =
+              cached?['candle_interval']?.toString() ?? interval;
+        }
       }
 
       final pointByTime = <int, _PnlPoint>{};
@@ -188,7 +208,7 @@ class _TradePnlCandlestickChartState
       setState(() {
         _candles = candles;
         _points = mergedPoints;
-        _interval = interval;
+        _interval = resolvedInterval;
         _loading = false;
       });
 
@@ -262,6 +282,7 @@ class _TradePnlCandlestickChartState
       await _historyRepository.saveHistory(
         tradeId: _trade.tradeId,
         assetSymbol: _trade.assetSymbol,
+        tradeSignature: _tradeSignature,
         candleInterval: _interval,
         candles: _candles
             .map((candle) => <String, Object?>{
