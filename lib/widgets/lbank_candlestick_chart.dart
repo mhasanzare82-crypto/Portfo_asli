@@ -692,9 +692,11 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       return;
     }
     final anchors = <LBankChartPoint>[
-      ..._channelPoints,
-      screenPoint,
-    ].map((item) => _screenToMarketPoint(item, size)).whereType<LBankChartPoint>().toList(growable: false);
+      ..._channelPoints
+          .map((item) => _screenToMarketPoint(item, size))
+          .whereType<LBankChartPoint>(),
+      point,
+    ];
     if (anchors.length != 3) return;
     final profile = _fibProfiles.firstWhere(
       (item) => item.slot == _selectedFibProfile,
