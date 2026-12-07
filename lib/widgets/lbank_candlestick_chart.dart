@@ -858,7 +858,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     maxPrice = center + scaledHalfRange + _priceOffset;
     final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
     final slot = plotWidth / (_visibleCount + 20 + leadingEmptySlots + trailingEmptySlots);
-    final index = ((point.dx - leftPad) / slot - leadingEmptySlots).floor();
+    final index = ((point.dx - leftPad) / slot - leadingEmptySlots + trailingEmptySlots).floor();
     final time = index < 0
         ? visible.first.time.millisecondsSinceEpoch + index * _intervalDurationMs
         : index < visible.length
@@ -1218,66 +1218,6 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                         ),
                       ),
                     ),
-                  IconButton(
-                    tooltip: 'ابزار متن؛ لمس برای فعال‌سازی، سه لمس سریع برای نوشتن متن',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _onTextToolbarTap,
-                    icon: Icon(Icons.text_fields, size: 19,
-                      color: _activeTool == LBankDrawingType.text
-                          ? theme.colorScheme.primary
-                          : null),
-                  ),
-                  IconButton(
-                    tooltip: 'ابزارهای ترسیم؛ سه لمس سریع برای تنظیمات فیبوناچی',
-                    icon: Icon(Icons.draw, size: 19, color: _activeTool != null ? theme.colorScheme.primary : null),
-                    onPressed: _onDrawingToolbarTap,
-                  ),
-                  if (_selectedDrawingId != null)
-                    IconButton(
-                      tooltip: 'ویرایش ترسیم انتخاب‌شده',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _editSelectedDrawing,
-                      icon: const Icon(Icons.tune, size: 17),
-                    ),
-                  if (_activeTool != null)
-                    IconButton(
-                      tooltip: 'لغو ابزار ترسیم',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => setState(() {
-                        _activeTool = null;
-                        _drawingStart = null;
-                        _drawingEnd = null;
-                        _trianglePoints.clear();
-                        _channelPoints.clear();
-                        _pendingText = 'متن';
-                      }),
-                      icon: const Icon(Icons.close, size: 17),
-                    ),
-                  IconButton(
-                    tooltip: _rulerEnabled
-                        ? 'غیرفعال‌کردن خط‌کش'
-                        : 'فعال‌کردن خط‌کش',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _toggleRuler,
-                    style: IconButton.styleFrom(
-                      foregroundColor: _rulerEnabled
-                          ? theme.colorScheme.primary
-                          : null,
-                    ),
-                    icon: const Icon(Icons.straighten, size: 18),
-                  ),
-                  IconButton(
-                    tooltip: _crosshairEnabled ? 'خاموش‌کردن Crosshair' : 'روشن‌کردن Crosshair',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() {
-                      _crosshairEnabled = !_crosshairEnabled;
-                      if (!_crosshairEnabled) _crosshair = null;
-                    }),
-                    style: IconButton.styleFrom(
-                      foregroundColor: _crosshairEnabled ? theme.colorScheme.primary : null,
-                    ),
-                    icon: const Icon(Icons.my_location, size: 17),
-                  ),
                 ],
               ),
             ),
