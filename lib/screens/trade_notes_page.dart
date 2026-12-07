@@ -2535,9 +2535,9 @@ class _NewTradePageState extends State<NewTradePage> {
         threeColumns([
           metricBox('درصد لیکویید', '${_formatPercent(liquidationDistancePercent)}%',
               secondary: 'اهرم ${leverage > 0 ? _formatNumber(leverage) : '-'}x'),
-          metricBox('ضرر معامله', '${_formatMoney(tradeLoss)} ' + r',
+          metricBox('ضرر معامله', '${_formatMoney(tradeLoss)} ' + r'$',
               valueColor: AppColors.loss),
-          metricBox('سود معامله', '${_formatMoney(tradeProfit)} ' + r',
+          metricBox('سود معامله', '${_formatMoney(tradeProfit)} ' + r'$',
               valueColor: AppColors.profit),
         ]),
         const SizedBox(height: 5),
