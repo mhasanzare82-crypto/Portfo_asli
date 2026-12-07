@@ -1019,11 +1019,6 @@ class AppDatabase {
       }
     }
 
-    // VERSION 21: one-minute live PnL history.
-    if (oldVersion < 21) {
-      await _createTradePnlHistoryTable(db);
-    }
-
     if (oldVersion < 15) {
       final experienceTables = await db.rawQuery(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='trade_experiences'");
@@ -1039,6 +1034,12 @@ class AppDatabase {
         }
       }
     }
+
+    // VERSION 21: one-minute live PnL history.
+    if (oldVersion < 21) {
+      await _createTradePnlHistoryTable(db);
+    }
+
   }
 
   // ============================================================
