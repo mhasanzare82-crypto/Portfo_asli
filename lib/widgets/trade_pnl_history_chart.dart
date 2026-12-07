@@ -150,6 +150,7 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
           child: CustomPaint(
             painter: _PnlLinePainter(
               values: values,
+              timestamps: _points.map((point) => point.recordedAt).toList(),
               textColor: colors.onSurfaceVariant,
               gridColor: colors.outlineVariant,
               zeroColor: colors.outline,
@@ -211,12 +212,14 @@ class _Metric extends StatelessWidget {
 class _PnlLinePainter extends CustomPainter {
   _PnlLinePainter({
     required this.values,
+    required this.timestamps,
     required this.textColor,
     required this.gridColor,
     required this.zeroColor,
   });
 
   final List<double> values;
+  final List<DateTime> timestamps;
   final Color textColor;
   final Color gridColor;
   final Color zeroColor;
@@ -245,9 +248,15 @@ class _PnlLinePainter extends CustomPainter {
       maxValue += padding;
     }
 
-    double xAt(int index) => values.length == 1
-        ? chart.center.dx
-        : chart.left + chart.width * index / (values.length - 1);
+    final firstTimestamp = timestamps.first;
+    final totalDuration =
+        timestamps.last.difference(firstTimestamp).inMilliseconds;
+    double xAt(int index) {
+      if (values.length == 1 || totalDuration <= 0) return chart.center.dx;
+      final elapsed =
+          timestamps[index].difference(firstTimestamp).inMilliseconds;
+      return chart.left + chart.width * elapsed / totalDuration;
+    }
     double yAt(double value) =>
         chart.bottom - ((value - minValue) / (maxValue - minValue)) * chart.height;
 
@@ -307,6 +316,7 @@ class _PnlLinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PnlLinePainter oldDelegate) =>
       oldDelegate.values != values ||
+      oldDelegate.timestamps != timestamps ||
       oldDelegate.textColor != textColor ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.zeroColor != zeroColor;
