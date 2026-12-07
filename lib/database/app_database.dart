@@ -169,6 +169,7 @@ class AppDatabase {
       CREATE TABLE trade_chart_history (
         trade_id TEXT PRIMARY KEY,
         asset_symbol TEXT NOT NULL,
+        trade_signature TEXT NOT NULL DEFAULT '',
         candle_interval TEXT NOT NULL,
         candles_json TEXT NOT NULL DEFAULT '[]',
         pnl_points_json TEXT NOT NULL DEFAULT '[]',
@@ -1029,6 +1030,13 @@ class AppDatabase {
             ON DELETE CASCADE
         )
       ''');
+      final chartColumns =
+          await db.rawQuery('PRAGMA table_info(trade_chart_history)');
+      if (!chartColumns.any((column) => column['name'] == 'trade_signature')) {
+        await db.execute(
+          "ALTER TABLE trade_chart_history ADD COLUMN trade_signature TEXT NOT NULL DEFAULT ''",
+        );
+      }
     }
 
     if (oldVersion < 15) {
