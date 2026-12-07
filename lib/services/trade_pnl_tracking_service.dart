@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../calculators/pnl_calculator.dart';
 import '../database/app_database.dart';
@@ -122,7 +123,7 @@ class TradePnlTaskHandler extends TaskHandler {
           'market_price': price,
           'pnl_usdt': PnlCalculator.netPnl(trade, price),
           'roi_percent': PnlCalculator.pnlPercentOfMargin(trade, price),
-        });
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
         savedCount++;
       }
 
