@@ -620,7 +620,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     maxPrice += padding;
     final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
     final slot = plotWidth / (visible.length + 20);
-    final index = ((point.dx - leftPad) / slot).floor().clamp(0, visible.length + 19);
+    final index = ((point.dx - leftPad) / slot)
+        .floor()
+        .clamp(0, visible.length + 19)
+        .toInt();
     final time = index < visible.length
         ? visible[index].time.millisecondsSinceEpoch
         : visible.last.time.millisecondsSinceEpoch + (index - visible.length + 1) * _intervalDurationMs;
