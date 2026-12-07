@@ -32,7 +32,7 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 20,
+      version: 21,
       onConfigure: (db) async {
         await db.execute(
           'PRAGMA foreign_keys = ON',
@@ -161,6 +161,8 @@ class AppDatabase {
       )
     ''');
 
+    await _createTradePnlHistoryTable(db);
+
     // ==========================================================
     // TRADE IMAGES
     // ==========================================================
@@ -269,6 +271,27 @@ class AppDatabase {
 
     // Ensure gallery tables exist on fresh installs.
     await _createCustomGalleryTables(db);
+  }
+
+  Future<void> _createTradePnlHistoryTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS trade_pnl_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trade_id TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
+        market_price REAL NOT NULL,
+        pnl_usdt REAL NOT NULL,
+        roi_percent REAL NOT NULL,
+        UNIQUE (trade_id, recorded_at),
+        FOREIGN KEY (trade_id)
+          REFERENCES trades (trade_id)
+          ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_trade_pnl_history_trade_time
+      ON trade_pnl_history (trade_id, recorded_at)
+    ''');
   }
 
   // ============================================================
@@ -994,6 +1017,11 @@ class AppDatabase {
       if (!names.contains('budget_cost')) {
         await db.execute('ALTER TABLE trades ADD COLUMN budget_cost REAL NOT NULL DEFAULT 0');
       }
+    }
+
+    // VERSION 21: one-minute live PnL history.
+    if (oldVersion < 21) {
+      await _createTradePnlHistoryTable(db);
     }
 
     if (oldVersion < 15) {
