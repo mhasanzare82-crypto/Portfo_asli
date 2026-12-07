@@ -29,6 +29,51 @@ class LBankService {
 
   bool get isActive => _active;
 
+  /// Fetches the latest public futures prices for multiple symbols in one request.
+  /// This is shared by the foreground UI and the persistent PnL tracker.
+  static Future<Map<String, double>> fetchPricesForSymbols(
+    Set<String> symbols,
+  ) async {
+    final requested = symbols
+        .map((symbol) => symbol.trim().toUpperCase())
+        .where((symbol) => symbol.isNotEmpty)
+        .toSet();
+    if (requested.isEmpty) return <String, double>{};
+
+    final uri = Uri.parse(_url).replace(
+      queryParameters: {'productGroup': 'SwapU'},
+    );
+    final response = await http
+        .get(uri, headers: {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw Exception('LBank HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+
+    final prices = <String, double>{};
+    for (final symbol in requested) {
+      Map<String, dynamic>? target;
+      if (decoded is List) {
+        target = LBankService._findSymbol(decoded, symbol);
+      } else if (decoded is Map) {
+        target = LBankService._findSymbolAnywhere(
+          Map<String, dynamic>.from(decoded),
+          symbol,
+        );
+      }
+      if (target == null) continue;
+      final rawPrice = target['lastPrice'] ??
+          target['last'] ??
+          target['price'] ??
+          target['close'];
+      final price = double.tryParse(rawPrice?.toString() ?? '');
+      if (price != null && price > 0) prices[symbol] = price;
+    }
+    return prices;
+  }
+
   Future<void> connect([
     String symbol = 'GOLDUSDT',
   ]) async {
@@ -168,7 +213,7 @@ class LBankService {
       Map<String, dynamic>? target;
 
       if (decoded is List) {
-        target = _findSymbol(
+        target = LBankService._findSymbol(
           decoded,
           _symbol,
         );
@@ -179,7 +224,7 @@ class LBankService {
           decoded,
         );
 
-        target = _findSymbolAnywhere(
+        target = LBankService._findSymbolAnywhere(
           root,
           _symbol,
         );
@@ -259,7 +304,7 @@ class LBankService {
     }
   }
 
-  Map<String, dynamic>? _findSymbolAnywhere(
+  static Map<String, dynamic>? _findSymbolAnywhere(
     Map<String, dynamic> map,
     String symbol,
   ) {
@@ -271,7 +316,7 @@ class LBankService {
 
     for (final value in map.values) {
       if (value is Map) {
-        final result = _findSymbolAnywhere(
+        final result = LBankService._findSymbolAnywhere(
           Map<String, dynamic>.from(
             value,
           ),
@@ -284,7 +329,7 @@ class LBankService {
       }
 
       if (value is List) {
-        final result = _findSymbol(
+        final result = LBankService._findSymbol(
           value,
           symbol,
         );
@@ -298,7 +343,7 @@ class LBankService {
     return null;
   }
 
-  Map<String, dynamic>? _findSymbol(
+  static Map<String, dynamic>? _findSymbol(
     List<dynamic> list,
     String symbol,
   ) {
@@ -317,7 +362,7 @@ class LBankService {
         return map;
       }
 
-      final nested = _findSymbolAnywhere(
+      final nested = LBankService._findSymbolAnywhere(
         map,
         symbol,
       );
