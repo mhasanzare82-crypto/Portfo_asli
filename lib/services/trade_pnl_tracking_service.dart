@@ -60,6 +60,13 @@ class TradePnlTrackingService {
       return;
     }
     if (await FlutterForegroundTask.isRunningService) return;
+
+    final notificationPermission =
+        await FlutterForegroundTask.checkNotificationPermission();
+    if (notificationPermission != NotificationPermission.granted) {
+      await FlutterForegroundTask.requestNotificationPermission();
+    }
+
     await FlutterForegroundTask.startService(
       serviceId: 721,
       serviceTypes: const [ForegroundServiceTypes.specialUse],
