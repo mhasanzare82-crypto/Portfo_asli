@@ -97,6 +97,75 @@ class LBankKlineService {
     await _openSocket(generation);
   }
 
+  /// Loads historical candles for an exact trade window.
+  /// LBank supports startTime/endTime in milliseconds and up to 1000 rows.
+  Future<List<LBankKline>> fetchHistory({
+    required String symbol,
+    required String interval,
+    required DateTime startTime,
+    required DateTime endTime,
+    int limit = 1000,
+  }) async {
+    final normalizedSymbol = symbol.trim().toUpperCase();
+    if (normalizedSymbol.isEmpty) return const [];
+
+    final startMs = startTime.toUtc().millisecondsSinceEpoch;
+    final endMs = endTime.toUtc().millisecondsSinceEpoch;
+    if (endMs < startMs) return const [];
+
+    final requestTimestampNs =
+        (DateTime.now().microsecondsSinceEpoch * 1000).toString();
+    final response = await http.post(
+      Uri.parse(_restUrl),
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'ex-timestamp': requestTimestampNs,
+      },
+      body: jsonEncode({
+        'category': 'linear',
+        'symbol': normalizedSymbol,
+        'interval': interval,
+        'startTime': startMs,
+        'endTime': endMs,
+        'limit': limit.clamp(1, 1000),
+      }),
+    ).timeout(const Duration(seconds: 25));
+
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'LBank K-Line HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+
+    final root = jsonDecode(response.body);
+    if (root is! Map || root['code'].toString() != '200') {
+      throw FormatException(
+        'LBank K-Line: ${root is Map ? (root['message'] ?? root['code']) : 'پاسخ نامعتبر'}',
+      );
+    }
+
+    final data = root['data'];
+    final rawList = data is Map ? data['list'] : data;
+    if (rawList is! List) {
+      throw const FormatException('فهرست کندل‌های LBank معتبر نیست');
+    }
+
+    final result = <LBankKline>[];
+    for (final item in rawList) {
+      if (item is! Map) continue;
+      try {
+        result.add(
+          LBankKline.fromRest(Map<String, dynamic>.from(item)),
+        );
+      } catch (error) {
+        debugPrint('LBank historical candle parse error: $error');
+      }
+    }
+    result.sort((a, b) => a.time.compareTo(b.time));
+    return result;
+  }
+
   Future<void> _loadHistory(int generation) async {
     // LBank V3 requires the current Unix timestamp in nanoseconds
     // in the ex-timestamp request header (milliseconds are not accepted).
