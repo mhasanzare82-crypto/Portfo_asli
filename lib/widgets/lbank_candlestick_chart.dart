@@ -664,10 +664,14 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       return;
     }
 
-    final anchors = <LBankChartPoint>[
+    final screenPoints = <Offset>[
       ..._trianglePoints,
       screenPoint,
-    ].map((point) => _screenToMarketPoint(point, size)).whereType<LBankChartPoint>().toList(growable: false);
+    ];
+    final anchors = screenPoints
+        .map((point) => _screenToMarketPoint(point, size))
+        .whereType<LBankChartPoint>()
+        .toList(growable: false);
     if (anchors.length != 3) return;
 
     final drawing = LBankChartDrawing(
