@@ -62,13 +62,6 @@ void main() async {
       ) ??
       const Color(0xff202124);
 
-  // Resume one-minute history collection when there are still open trades.
-  try {
-    await TradePnlTrackingService.syncService();
-  } catch (error) {
-    debugPrint('Could not resume trade PnL tracking: $error');
-  }
-
   // =========================================================
   // اجرای برنامه
   // =========================================================
@@ -84,6 +77,15 @@ void main() async {
       initialCustomColor: customColor,
     ),
   );
+
+  // Wait until the first frame so Android can show the notification permission prompt.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      await TradePnlTrackingService.syncService();
+    } catch (error) {
+      debugPrint('Could not resume trade PnL tracking: $error');
+    }
+  });
 }
 
 Color? _colorFromInt(int? value) {
