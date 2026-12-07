@@ -294,6 +294,18 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     extension.dispose();
   }
 
+  int get _intervalDurationMs {
+    switch (_interval) {
+      case '1m': return 60 * 1000;
+      case '5m': return 5 * 60 * 1000;
+      case '15m': return 15 * 60 * 1000;
+      case '1h': return 60 * 60 * 1000;
+      case '4h': return 4 * 60 * 60 * 1000;
+      case '1d': return 24 * 60 * 60 * 1000;
+      default: return 60 * 1000;
+    }
+  }
+
   String get _symbol => widget.symbol.trim().toUpperCase().isEmpty
       ? 'GOLDUSDT'
       : widget.symbol.trim().toUpperCase();
@@ -529,10 +541,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final padding = (high - low) * 0.08;
     low -= padding;
     high += padding;
-    final slot = plotWidth / visible.length;
+    final slot = plotWidth / (visible.length + 20);
     return drawing.anchors.map((point) {
       final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
-      final candleIndex = index < 0 ? visible.length - 1 : index;
+      final candleIndex = index < 0
+          ? visible.length - 1 + ((point.timeMs - visible.last.time.millisecondsSinceEpoch) / _intervalDurationMs).round()
+          : index;
       final x = leftPad + slot * (candleIndex + 0.5);
       final y = topPad + (high - point.price) / (high - low) * candleHeight;
       return Offset(x, y);
@@ -569,6 +583,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       type: _activeTool!,
       anchors: anchors,
+      style: _activeTool == LBankDrawingType.datePriceRange
+          ? const LBankDrawingStyle(autoDirectionColor: true)
+          : const LBankDrawingStyle(),
       fibonacciProfileSlot: isFibonacci ? _selectedFibProfile : null,
       fibonacciLevels: isFibonacci ? List<double>.from(selectedLevels) : const [],
     );
@@ -602,9 +619,11 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     minPrice -= padding;
     maxPrice += padding;
     final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
-    final slot = plotWidth / visible.length;
-    final index = ((point.dx - leftPad) / slot).floor().clamp(0, visible.length - 1);
-    final time = visible[index].time.millisecondsSinceEpoch;
+    final slot = plotWidth / (visible.length + 20);
+    final index = ((point.dx - leftPad) / slot).floor().clamp(0, visible.length + 19);
+    final time = index < visible.length
+        ? visible[index].time.millisecondsSinceEpoch
+        : visible.last.time.millisecondsSinceEpoch + (index - visible.length + 1) * _intervalDurationMs;
     return LBankChartPoint(timeMs: time, price: price);
   }
 
@@ -623,10 +642,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final padding = (high - low) * 0.08;
     low -= padding;
     high += padding;
-    final slot = plotWidth / visible.length;
+    final slot = plotWidth / (visible.length + 20);
     Offset project(LBankChartPoint p) {
       final idx = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= p.timeMs);
-      final i = idx < 0 ? visible.length - 1 : idx;
+      final i = idx < 0
+          ? visible.length - 1 + ((p.timeMs - visible.last.time.millisecondsSinceEpoch) / _intervalDurationMs).round()
+          : idx;
       final x = leftPad + slot * (i + 0.5);
       final y = topPad + (high - p.price) / (high - low) * candleHeight;
       return Offset(x, y);
@@ -684,7 +705,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       await _saveDrawings();
     } else if (action == 'color' || action == 'width') {
       final style = action == 'color'
-          ? current.style.copyWith(colorValue: current.style.colorValue == 0xFFFFB74D ? 0xFF42A5F5 : 0xFFFFB74D)
+          ? current.style.copyWith(
+              colorValue: current.style.colorValue == 0xFFFFB74D ? 0xFF42A5F5 : 0xFFFFB74D,
+              autoDirectionColor: false,
+            )
           : current.style.copyWith(strokeWidth: current.style.strokeWidth >= 4 ? 1.5 : current.style.strokeWidth + 0.5);
       setState(() {
         _drawings[index] = current.copyWith(style: style);
@@ -1076,7 +1100,9 @@ class _LBankCandlePainter extends CustomPainter {
     maxPrice += padding;
     final priceRange = maxPrice - minPrice;
     final maxVolume = visible.map((c) => c.volume).reduce(math.max);
-    final slot = plotWidth / visible.length;
+    // Keep twenty candle slots empty on the right so drawings can extend
+    // beyond the latest market candle without compressing the price history.
+    final slot = plotWidth / (visible.length + 20);
     final bodyWidth = math.max(1.2, math.min(8.0, slot * 0.68));
 
     final gridPaint = Paint()
@@ -1213,7 +1239,10 @@ class _LBankCandlePainter extends CustomPainter {
       if (drawing.anchors.length < 2) continue;
       Offset screen(LBankChartPoint point) {
         final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
-        final candleIndex = index < 0 ? visible.length - 1 : index;
+        final candleIndex = index < 0
+            ? visible.length - 1 + ((point.timeMs - visible.last.time.millisecondsSinceEpoch) /
+                (visible.length > 1 ? visible.last.time.difference(visible[visible.length - 2].time).inMilliseconds : 60000)).round()
+            : index;
         final x = leftPad + slot * (candleIndex + 0.5);
         return Offset(x, yFor(point.price));
       }
@@ -1222,7 +1251,14 @@ class _LBankCandlePainter extends CustomPainter {
       final extra = drawing.anchors.length > 2
           ? screen(drawing.anchors[2])
           : null;
-      final color = Color(drawing.style.colorValue);
+      final rawColor = Color(drawing.style.colorValue);
+      final isRange = drawing.type == LBankDrawingType.datePriceRange;
+      final rangeDirection = drawing.anchors.length >= 2
+          ? drawing.anchors[1].price - drawing.anchors[0].price
+          : 0.0;
+      final color = isRange && drawing.style.autoDirectionColor
+          ? (rangeDirection >= 0 ? const Color(0xFF16A36A) : const Color(0xFFE05260))
+          : rawColor;
       final isPosition = drawing.type == LBankDrawingType.longPosition ||
           drawing.type == LBankDrawingType.shortPosition;
       final hasPositionLevels = isPosition && drawing.anchors.length >= 3;
@@ -1248,6 +1284,9 @@ class _LBankCandlePainter extends CustomPainter {
         levels: drawing.fibonacciLevels,
         useLevelSnapshot: drawing.fibonacciProfileSlot != null,
         showLabels: drawing.style.showLabels,
+        priceChangePercent: isRange && drawing.anchors.first.price != 0
+            ? rangeDirection / drawing.anchors.first.price * 100
+            : null,
       );
       if (drawing.id == selectedDrawingId) {
         final handle = Paint()..color = textColor..style = PaintingStyle.fill;
@@ -1257,7 +1296,24 @@ class _LBankCandlePainter extends CustomPainter {
       }
     }
     if (draftStart != null && draftEnd != null && activeTool != null) {
-      _paintDrawing(canvas, size, activeTool!, draftStart!, draftEnd!);
+      final draftColor = activeTool == LBankDrawingType.datePriceRange
+          ? (draftEnd!.dy <= draftStart!.dy
+              ? const Color(0xFF16A36A)
+              : const Color(0xFFE05260))
+          : const Color(0xFFFFB74D);
+      _paintDrawing(
+        canvas,
+        size,
+        activeTool!,
+        draftStart!,
+        draftEnd!,
+        color: draftColor,
+        priceChangePercent: activeTool == LBankDrawingType.datePriceRange
+            ? ((maxPrice - (draftEnd!.dy - topPad) / candleHeight * priceRange) -
+                (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange)) /
+                (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange) * 100
+            : null,
+      );
     }
 
     if (rulerStart != null && rulerEnd != null) {
@@ -1387,6 +1443,7 @@ class _LBankCandlePainter extends CustomPainter {
     List<double> levels = const [],
     bool useLevelSnapshot = false,
     bool showLabels = true,
+    double? priceChangePercent,
   }) {
     final paint = Paint()..color = color..strokeWidth = strokeWidth..style = PaintingStyle.stroke;
     switch (type) {
@@ -1473,6 +1530,34 @@ class _LBankCandlePainter extends CustomPainter {
         );
         break;
       case LBankDrawingType.datePriceRange:
+        final rect = Rect.fromPoints(a, b);
+        final fill = Paint()
+          ..color = color.withValues(alpha: 0.16)
+          ..style = PaintingStyle.fill;
+        canvas.drawRect(rect, fill);
+        canvas.drawRect(rect, paint);
+        final percent = priceChangePercent ?? 0.0;
+        final label = '${percent >= 0 ? '+' : ''}${percent.toStringAsFixed(2)}%';
+        final labelPainter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: math.max(1, rect.width - 8));
+        final labelX = (rect.center.dx - labelPainter.width / 2)
+            .clamp(rect.left + 3, math.max(rect.left + 3, rect.right - labelPainter.width - 3))
+            .toDouble();
+        final labelY = (rect.center.dy - labelPainter.height / 2)
+            .clamp(rect.top + 2, math.max(rect.top + 2, rect.bottom - labelPainter.height - 2))
+            .toDouble();
+        labelPainter.paint(canvas, Offset(labelX, labelY));
+        break;
       case LBankDrawingType.fibonacciChannel:
         canvas.drawRect(Rect.fromPoints(a, b), paint);
         break;
