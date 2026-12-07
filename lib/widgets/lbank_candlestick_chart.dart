@@ -23,6 +23,8 @@ class LBankCandlestickChart extends StatefulWidget {
       _LBankCandlestickChartState();
 }
 
+enum _DrawingDragMode { none, move, firstAnchor, lastAnchor }
+
 class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   static const List<String> _intervals = [
     '1m',
@@ -60,6 +62,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   List<double> _fibExtensionLevels = const [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
   List<LBankFibonacciProfile> _fibProfiles = LBankFibonacciProfilesCodec.defaults();
   int _selectedFibProfile = 1;
+  Size _chartSize = Size.zero;
+  _DrawingDragMode _drawingDragMode = _DrawingDragMode.none;
+  LBankChartPoint? _drawingDragOrigin;
+  List<LBankChartPoint> _drawingOriginalAnchors = const [];
 
   void _onDrawingToolbarTap() {
     _toolTapCount++;
@@ -397,6 +403,36 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       });
       return;
     }
+    if (details.pointerCount == 1 && _chartSize != Size.zero) {
+      final point = details.localFocalPoint;
+      final selectedIndex = _drawings.indexWhere((item) => item.id == _selectedDrawingId);
+      if (selectedIndex >= 0) {
+        final selected = _drawings[selectedIndex];
+        final endpoint = _selectedEndpointAt(point, selected, _chartSize);
+        if (endpoint != null) {
+          _drawingDragMode = endpoint == 0
+              ? _DrawingDragMode.firstAnchor
+              : _DrawingDragMode.lastAnchor;
+          _drawingOriginalAnchors = List<LBankChartPoint>.from(selected.anchors);
+          _drawingDragOrigin = _screenToMarketPoint(point, _chartSize);
+          return;
+        }
+      }
+      final hit = _drawingAt(point, _chartSize);
+      if (hit != null) {
+        final index = _drawings.indexWhere((item) => item.id == hit);
+        if (index >= 0 && !_drawings[index].locked) {
+          setState(() => _selectedDrawingId = hit);
+          _drawingDragMode = _DrawingDragMode.move;
+          _drawingOriginalAnchors = List<LBankChartPoint>.from(_drawings[index].anchors);
+          _drawingDragOrigin = _screenToMarketPoint(point, _chartSize);
+          return;
+        }
+      }
+      if (hit == null && _selectedDrawingId != null) {
+        setState(() => _selectedDrawingId = null);
+      }
+    }
     _scaleStartCount = _visibleCount;
     _crosshair = details.localFocalPoint;
   }
@@ -413,6 +449,32 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       if (details.pointerCount == 1) {
         setState(() => _rulerEnd = details.localFocalPoint);
       }
+      return;
+    }
+    if (_drawingDragMode != _DrawingDragMode.none && details.pointerCount == 1) {
+      final currentPoint = _screenToMarketPoint(details.localFocalPoint, _chartSize);
+      final origin = _drawingDragOrigin;
+      final selectedIndex = _drawings.indexWhere((item) => item.id == _selectedDrawingId);
+      if (currentPoint == null || origin == null || selectedIndex < 0) return;
+      final deltaTime = currentPoint.timeMs - origin.timeMs;
+      final deltaPrice = currentPoint.price - origin.price;
+      final original = _drawingOriginalAnchors;
+      final updatedAnchors = List<LBankChartPoint>.generate(original.length, (index) {
+        if (_drawingDragMode == _DrawingDragMode.firstAnchor && index != 0) {
+          return original[index];
+        }
+        if (_drawingDragMode == _DrawingDragMode.lastAnchor && index != original.length - 1) {
+          return original[index];
+        }
+        return LBankChartPoint(
+          timeMs: original[index].timeMs + deltaTime,
+          price: original[index].price + deltaPrice,
+        );
+      }, growable: false);
+      setState(() {
+        final drawing = _drawings[selectedIndex];
+        _drawings[selectedIndex] = drawing.copyWith(anchors: updatedAnchors);
+      });
       return;
     }
     setState(() {
@@ -432,6 +494,44 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       }
       _crosshair = details.localFocalPoint;
     });
+  }
+
+  int? _selectedEndpointAt(
+    Offset position,
+    LBankChartDrawing drawing,
+    Size size,
+  ) {
+    if (drawing.anchors.length < 2) return null;
+    final points = _drawingScreenPoints(drawing, size);
+    if (points.length < 2) return null;
+    if ((position - points.first).distance <= 20) return 0;
+    if ((position - points.last).distance <= 20) return points.length - 1;
+    return null;
+  }
+
+  List<Offset> _drawingScreenPoints(LBankChartDrawing drawing, Size size) {
+    if (_candles.isEmpty || drawing.anchors.isEmpty || size.width <= 0) return const [];
+    const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
+    final plotWidth = size.width - rightAxis - leftPad;
+    final candleHeight = (size.height - topPad - bottomPad) * 0.77;
+    final end = math.max(0, _candles.length - _panOffset);
+    final start = math.max(0, end - _visibleCount);
+    final visible = _candles.sublist(start, end);
+    if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return const [];
+    var low = visible.map((c) => c.low).reduce(math.min);
+    var high = visible.map((c) => c.high).reduce(math.max);
+    if (high <= low) high = low + math.max(0.00000001, low.abs() * 0.004);
+    final padding = (high - low) * 0.08;
+    low -= padding;
+    high += padding;
+    final slot = plotWidth / visible.length;
+    return drawing.anchors.map((point) {
+      final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
+      final candleIndex = index < 0 ? visible.length - 1 : index;
+      final x = leftPad + slot * (candleIndex + 0.5);
+      final y = topPad + (high - point.price) / (high - low) * candleHeight;
+      return Offset(x, y);
+    }).toList(growable: false);
   }
 
   void _finishDrawing(Size size) {
@@ -617,6 +717,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _chartWidth = constraints.maxWidth;
+        _chartSize = constraints.biggest;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onScaleStart: _onScaleStart,
@@ -624,9 +725,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           onScaleEnd: (_) {
             if (_activeTool != null) {
               _finishDrawing(constraints.biggest);
-            } else {
-              setState(() {});
+            } else if (_drawingDragMode != _DrawingDragMode.none) {
+              _drawingDragMode = _DrawingDragMode.none;
+              _drawingDragOrigin = null;
+              _drawingOriginalAnchors = const [];
+              _saveDrawings();
             }
+            if (mounted) setState(() {});
           },
           onTapUp: (details) {
             if (_activeTool == null && !_rulerEnabled) {
@@ -635,7 +740,6 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 _selectedDrawingId = hit;
                 _crosshair = details.localPosition;
               });
-              if (hit != null) _editSelectedDrawing();
             }
           },
           child: CustomPaint(
