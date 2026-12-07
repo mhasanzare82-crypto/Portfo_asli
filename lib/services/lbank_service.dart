@@ -213,7 +213,7 @@ class LBankService {
       Map<String, dynamic>? target;
 
       if (decoded is List) {
-        target = _findSymbol(
+        target = LBankService._findSymbol(
           decoded,
           _symbol,
         );
@@ -224,7 +224,7 @@ class LBankService {
           decoded,
         );
 
-        target = _findSymbolAnywhere(
+        target = LBankService._findSymbolAnywhere(
           root,
           _symbol,
         );
@@ -304,7 +304,7 @@ class LBankService {
     }
   }
 
-  Map<String, dynamic>? _findSymbolAnywhere(
+  static Map<String, dynamic>? _findSymbolAnywhere(
     Map<String, dynamic> map,
     String symbol,
   ) {
@@ -316,7 +316,7 @@ class LBankService {
 
     for (final value in map.values) {
       if (value is Map) {
-        final result = _findSymbolAnywhere(
+        final result = LBankService._findSymbolAnywhere(
           Map<String, dynamic>.from(
             value,
           ),
@@ -329,7 +329,7 @@ class LBankService {
       }
 
       if (value is List) {
-        final result = _findSymbol(
+        final result = LBankService._findSymbol(
           value,
           symbol,
         );
@@ -343,7 +343,7 @@ class LBankService {
     return null;
   }
 
-  Map<String, dynamic>? _findSymbol(
+  static Map<String, dynamic>? _findSymbol(
     List<dynamic> list,
     String symbol,
   ) {
