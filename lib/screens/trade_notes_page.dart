@@ -4826,3 +4826,5 @@ class _NewTradePageState extends State<NewTradePage> {
     super.dispose();
   }
 }
+
+// Build validation marker.
