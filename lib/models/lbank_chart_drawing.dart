@@ -43,6 +43,7 @@ class LBankDrawingStyle {
     this.showLabels = true,
     this.extendLeft = false,
     this.extendRight = false,
+    this.autoDirectionColor = false,
   });
 
   final int colorValue;
@@ -51,6 +52,7 @@ class LBankDrawingStyle {
   final bool showLabels;
   final bool extendLeft;
   final bool extendRight;
+  final bool autoDirectionColor;
 
   LBankDrawingStyle copyWith({
     int? colorValue,
@@ -59,6 +61,7 @@ class LBankDrawingStyle {
     bool? showLabels,
     bool? extendLeft,
     bool? extendRight,
+    bool? autoDirectionColor,
   }) => LBankDrawingStyle(
         colorValue: colorValue ?? this.colorValue,
         strokeWidth: strokeWidth ?? this.strokeWidth,
@@ -66,6 +69,7 @@ class LBankDrawingStyle {
         showLabels: showLabels ?? this.showLabels,
         extendLeft: extendLeft ?? this.extendLeft,
         extendRight: extendRight ?? this.extendRight,
+        autoDirectionColor: autoDirectionColor ?? this.autoDirectionColor,
       );
 
   Map<String, Object> toJson() => {
@@ -75,6 +79,7 @@ class LBankDrawingStyle {
         'showLabels': showLabels,
         'extendLeft': extendLeft,
         'extendRight': extendRight,
+        'autoDirectionColor': autoDirectionColor,
       };
 
   factory LBankDrawingStyle.fromJson(Map<String, dynamic> json) {
@@ -85,6 +90,7 @@ class LBankDrawingStyle {
       showLabels: json['showLabels'] != false,
       extendLeft: json['extendLeft'] == true,
       extendRight: json['extendRight'] == true,
+      autoDirectionColor: json['autoDirectionColor'] == true,
     );
   }
 }
