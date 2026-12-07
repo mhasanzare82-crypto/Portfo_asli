@@ -10,11 +10,9 @@ class TradePnlCandlestickChart extends StatefulWidget {
   const TradePnlCandlestickChart({
     super.key,
     required this.trade,
-    this.onLivePriceChanged,
   });
 
   final Trade trade;
-  final ValueChanged<double>? onLivePriceChanged;
 
   @override
   State<TradePnlCandlestickChart> createState() =>
@@ -121,11 +119,6 @@ class _TradePnlCandlestickChartState
         _error = error.toString();
       });
     }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
   }
 
   @override
