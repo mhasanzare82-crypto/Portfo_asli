@@ -1210,11 +1210,12 @@ class _LBankCandlePainter extends CustomPainter {
       final color = Color(drawing.style.colorValue);
       final isPosition = drawing.type == LBankDrawingType.longPosition ||
           drawing.type == LBankDrawingType.shortPosition;
-      final riskPercent = isPosition && drawing.anchors.first.price != 0
+      final hasPositionLevels = isPosition && drawing.anchors.length >= 3;
+      final riskPercent = hasPositionLevels && drawing.anchors.first.price != 0
           ? (drawing.anchors[1].price - drawing.anchors.first.price).abs() /
               drawing.anchors.first.price.abs() * 100
           : null;
-      final rewardPercent = isPosition && drawing.anchors.first.price != 0
+      final rewardPercent = hasPositionLevels && drawing.anchors.first.price != 0
           ? (drawing.anchors[2].price - drawing.anchors.first.price).abs() /
               drawing.anchors.first.price.abs() * 100
           : null;
@@ -1383,7 +1384,10 @@ class _LBankCandlePainter extends CustomPainter {
         break;
       case LBankDrawingType.longPosition:
       case LBankDrawingType.shortPosition:
-        if (thirdAnchor == null) break;
+        if (thirdAnchor == null) {
+          canvas.drawRect(Rect.fromPoints(a, b), paint);
+          break;
+        }
         final isLong = type == LBankDrawingType.longPosition;
         final entry = a;
         final stop = b;
