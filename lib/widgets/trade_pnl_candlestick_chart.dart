@@ -662,7 +662,7 @@ class _TradeCombinedChartPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: math.max(1, maxWidth));
+    )..layout(maxWidth: math.max(1.0, maxWidth));
     painter.paint(canvas, offset);
   }
 
