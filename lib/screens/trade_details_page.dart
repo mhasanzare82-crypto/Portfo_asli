@@ -19,6 +19,8 @@ import 'package:saver_gallery/saver_gallery.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../calculators/pnl_calculator.dart';
+import '../repositories/trade_pnl_history_repository.dart';
+import '../widgets/trade_pnl_history_chart.dart';
 import '../database/app_database.dart';
 import '../models/custom_field.dart';
 import '../models/experience.dart';
@@ -2794,6 +2796,11 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
           tradeFee: _trade.tradeFee * (1 - closeRatio),
         );
         await _tradeRepository.createTrade(updatedTrade);
+        await TradePnlHistoryRepository.instance.splitForPartialClose(
+          sourceTradeId: _trade.tradeId,
+          closedTrade: updatedTrade,
+          closeRatio: closeRatio,
+        );
         await _tradeRepository.updateTrade(remainingTrade);
         if (mounted)
           setState(() {
@@ -3723,6 +3730,10 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: [
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 16),
+                                          child: TradePnlHistoryChart(trade: _trade),
+                                        ),
                                         _buildPreTradeSection(),
                                         _buildCustomFieldsSection(),
                                         _buildMistakesSection(),
