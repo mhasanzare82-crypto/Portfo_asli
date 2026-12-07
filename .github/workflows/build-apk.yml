@@ -1,4 +1,5 @@
 name: Build Android APK
+# Keep the drawing-tools feature branch covered by the release APK workflow.
 
 on:
   push:
