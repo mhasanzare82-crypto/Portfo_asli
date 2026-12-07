@@ -12,9 +12,11 @@ class TradePnlCandlestickChart extends StatefulWidget {
   const TradePnlCandlestickChart({
     super.key,
     required this.trade,
+    this.onLivePriceChanged,
   });
 
   final Trade trade;
+  final ValueChanged<double>? onLivePriceChanged;
 
   @override
   State<TradePnlCandlestickChart> createState() =>
@@ -206,6 +208,7 @@ class _TradePnlCandlestickChartState
       if (!mounted || candles.isEmpty) return;
       final latest = candles.last;
       setState(() => _livePrice = latest.close);
+      widget.onLivePriceChanged?.call(latest.close);
       _recordLivePoint();
     });
     try {
