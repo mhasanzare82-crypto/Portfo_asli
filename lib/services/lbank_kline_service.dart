@@ -139,10 +139,12 @@ class LBankKlineService {
     }
 
     final root = jsonDecode(response.body);
-    if (root is! Map || root['code'].toString() != '200') {
-      throw FormatException(
-        'LBank K-Line: ${root is Map ? (root['message'] ?? root['code']) : 'پاسخ نامعتبر'}',
-      );
+    if (root is! Map) {
+      throw const FormatException('پاسخ نامعتبر از سرویس کندل LBank');
+    }
+    if (root['code'].toString() != '200') {
+      final message = root['message'] ?? root['code'];
+      throw FormatException('LBank K-Line: $message');
     }
 
     final data = root['data'];
