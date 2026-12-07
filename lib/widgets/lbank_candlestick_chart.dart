@@ -573,9 +573,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       return;
     }
     if (_chartPanDragging && details.pointerCount == 1) {
-      final end = _panOffset < 0 ? _candles.length : math.max(0, _candles.length -
-          math.min(_panOffset, math.max(0, _candles.length - _visibleCount)));
-      final start = math.max(0, end - _visibleCount);
+      final maxPanOffset = math.max(0, _candles.length - _visibleCount).toInt();
+      final end = _panOffset < 0 ? _candles.length :
+          math.max(0, _candles.length - math.min(_panOffset, maxPanOffset)).toInt();
+      final start = math.max(0, end - _visibleCount).toInt();
       final visible = _candles.sublist(start, end);
       final priceRange = visible.isEmpty ? 0.0 :
           visible.map((c) => c.high).reduce(math.max) - visible.map((c) => c.low).reduce(math.min);
@@ -660,13 +661,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount).toInt();
     final end = _panOffset < 0 ? _candles.length :
-        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
-    final start = math.max(0, end - _visibleCount);
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset)).toInt();
+    final start = math.max(0, end - _visibleCount).toInt();
     final visible = _candles.sublist(start, end);
-    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
-    final trailingEmptySlots = math.max(0, -_panOffset);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset).toInt();
+    final trailingEmptySlots = math.max(0, -_panOffset).toInt();
     if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return const [];
     var low = visible.map((c) => c.low).reduce(math.min);
     var high = visible.map((c) => c.high).reduce(math.max);
@@ -834,13 +835,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount).toInt();
     final end = _panOffset < 0 ? _candles.length :
-        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
-    final start = math.max(0, end - _visibleCount);
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset)).toInt();
+    final start = math.max(0, end - _visibleCount).toInt();
     final visible = _candles.sublist(start, end);
-    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
-    final trailingEmptySlots = math.max(0, -_panOffset);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset).toInt();
+    final trailingEmptySlots = math.max(0, -_panOffset).toInt();
     if (visible.isEmpty || plotWidth <= 0 || candleHeight <= 0) return null;
     var minPrice = visible.map((c) => c.low).reduce(math.min);
     var maxPrice = visible.map((c) => c.high).reduce(math.max);
@@ -872,13 +873,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     const leftPad = 5.0, rightAxis = 66.0, topPad = 8.0, bottomPad = 20.0;
     final plotWidth = size.width - rightAxis - leftPad;
     final candleHeight = (size.height - topPad - bottomPad) * 0.77;
-    final maxPanOffset = math.max(0, _candles.length - _visibleCount);
+    final maxPanOffset = math.max(0, _candles.length - _visibleCount).toInt();
     final end = _panOffset < 0 ? _candles.length :
-        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset));
-    final start = math.max(0, end - _visibleCount);
+        math.max(0, _candles.length - math.min(_panOffset, maxPanOffset)).toInt();
+    final start = math.max(0, end - _visibleCount).toInt();
     final visible = _candles.sublist(start, end);
-    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset);
-    final trailingEmptySlots = math.max(0, -_panOffset);
+    final leadingEmptySlots = math.max(0, _panOffset - maxPanOffset).toInt();
+    final trailingEmptySlots = math.max(0, -_panOffset).toInt();
     if (visible.isEmpty || plotWidth <= 0) return null;
     var low = visible.map((c) => c.low).reduce(math.min);
     var high = visible.map((c) => c.high).reduce(math.max);
@@ -1415,13 +1416,13 @@ class _LBankCandlePainter extends CustomPainter {
     final volumeTop = topPad + candleHeight + 10;
     final volumeHeight = plotHeight - candleHeight - 14;
 
-    final maxPanOffset = math.max(0, candles.length - visibleCount);
+    final maxPanOffset = math.max(0, candles.length - visibleCount).toInt();
     final end = panOffset < 0 ? candles.length :
-        math.max(0, candles.length - math.min(panOffset, maxPanOffset));
-    final start = math.max(0, end - visibleCount);
+        math.max(0, candles.length - math.min(panOffset, maxPanOffset)).toInt();
+    final start = math.max(0, end - visibleCount).toInt();
     final visible = candles.sublist(start, end);
-    final leadingEmptySlots = math.max(0, panOffset - maxPanOffset);
-    final trailingEmptySlots = math.max(0, -panOffset);
+    final leadingEmptySlots = math.max(0, panOffset - maxPanOffset).toInt();
+    final trailingEmptySlots = math.max(0, -panOffset).toInt();
     if (visible.isEmpty) return;
 
     var minPrice = visible.map((c) => c.low).reduce(math.min);
