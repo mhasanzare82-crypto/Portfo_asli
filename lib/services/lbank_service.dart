@@ -29,6 +29,51 @@ class LBankService {
 
   bool get isActive => _active;
 
+  /// Fetches the latest public futures prices for multiple symbols in one request.
+  /// This is shared by the foreground UI and the persistent PnL tracker.
+  static Future<Map<String, double>> fetchPricesForSymbols(
+    Set<String> symbols,
+  ) async {
+    final requested = symbols
+        .map((symbol) => symbol.trim().toUpperCase())
+        .where((symbol) => symbol.isNotEmpty)
+        .toSet();
+    if (requested.isEmpty) return <String, double>{};
+
+    final uri = Uri.parse(_url).replace(
+      queryParameters: {'productGroup': 'SwapU'},
+    );
+    final response = await http
+        .get(uri, headers: {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw Exception('LBank HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+    final helper = LBankService();
+    final prices = <String, double>{};
+    for (final symbol in requested) {
+      Map<String, dynamic>? target;
+      if (decoded is List) {
+        target = helper._findSymbol(decoded, symbol);
+      } else if (decoded is Map) {
+        target = helper._findSymbolAnywhere(
+          Map<String, dynamic>.from(decoded),
+          symbol,
+        );
+      }
+      if (target == null) continue;
+      final rawPrice = target['lastPrice'] ??
+          target['last'] ??
+          target['price'] ??
+          target['close'];
+      final price = double.tryParse(rawPrice?.toString() ?? '');
+      if (price != null && price > 0) prices[symbol] = price;
+    }
+    return prices;
+  }
+
   Future<void> connect([
     String symbol = 'GOLDUSDT',
   ]) async {
