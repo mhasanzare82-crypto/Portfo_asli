@@ -37,7 +37,13 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart>
   @override
   void didUpdateWidget(covariant TradePnlHistoryChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.trade.tradeId != widget.trade.tradeId) _loadHistory();
+    if (oldWidget.trade.tradeId != widget.trade.tradeId ||
+        oldWidget.trade.tradeStatus != widget.trade.tradeStatus ||
+        oldWidget.trade.exitTime != widget.trade.exitTime ||
+        oldWidget.trade.volumeAmount != widget.trade.volumeAmount ||
+        oldWidget.trade.marginAmount != widget.trade.marginAmount) {
+      _loadHistory();
+    }
   }
 
   Future<void> _loadHistory() async {
