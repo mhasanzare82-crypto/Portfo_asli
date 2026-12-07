@@ -56,7 +56,11 @@ class _TradePnlCandlestickChartState
         oldWidget.trade.tradeStatus != widget.trade.tradeStatus ||
         oldWidget.trade.exitTime != widget.trade.exitTime ||
         oldWidget.trade.entryTime != widget.trade.entryTime ||
-        oldWidget.trade.assetSymbol != widget.trade.assetSymbol) {
+        oldWidget.trade.assetSymbol != widget.trade.assetSymbol ||
+        oldWidget.trade.volumeAmount != widget.trade.volumeAmount ||
+        oldWidget.trade.tradeFee != widget.trade.tradeFee ||
+        oldWidget.trade.entryPrice != widget.trade.entryPrice ||
+        oldWidget.trade.tradeDirection != widget.trade.tradeDirection) {
       _load();
     }
   }
