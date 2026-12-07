@@ -762,7 +762,14 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             if (mounted) setState(() {});
           },
           onTapUp: (details) {
-            if (_activeTool == null && !_rulerEnabled) {
+            if (_activeTool == LBankDrawingType.longPosition ||
+                _activeTool == LBankDrawingType.shortPosition) {
+              // Position tools are tap-to-place: the first tap fixes Entry,
+              // then the initial SL/TP offsets are generated automatically.
+              _drawingStart = details.localPosition;
+              _drawingEnd = details.localPosition;
+              _finishDrawing(constraints.biggest);
+            } else if (_activeTool == null && !_rulerEnabled) {
               final hit = _drawingAt(details.localPosition, constraints.biggest);
               setState(() {
                 _selectedDrawingId = hit;
