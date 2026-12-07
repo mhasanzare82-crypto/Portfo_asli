@@ -59,6 +59,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   final List<Offset> _trianglePoints = [];
   Timer? _toolTapTimer;
   int _toolTapCount = 0;
+  Timer? _textTapTimer;
+  int _textTapCount = 0;
+  String _pendingText = 'متن';
   List<double> _fibRetracementLevels = const [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   List<double> _fibExtensionLevels = const [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
   List<LBankFibonacciProfile> _fibProfiles = LBankFibonacciProfilesCodec.defaults();
@@ -68,6 +71,78 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   LBankChartPoint? _drawingDragOrigin;
   List<LBankChartPoint> _drawingOriginalAnchors = const [];
   int _drawingAnchorIndex = -1;
+
+  void _onTextToolbarTap() {
+    _textTapCount++;
+    _textTapTimer?.cancel();
+    if (_textTapCount >= 3) {
+      _textTapCount = 0;
+      _openTextEditor(initialText: _pendingText, activatePlacement: true);
+      return;
+    }
+    _textTapTimer = Timer(const Duration(milliseconds: 420), () {
+      if (!mounted) return;
+      _textTapCount = 0;
+      setState(() {
+        _activeTool = LBankDrawingType.text;
+        _pendingText = 'متن';
+        _drawingStart = null;
+        _drawingEnd = null;
+        _trianglePoints.clear();
+        _rulerEnabled = false;
+        _rulerStart = null;
+        _rulerEnd = null;
+      });
+    });
+  }
+
+  Future<void> _openTextEditor({
+    String initialText = 'متن',
+    bool activatePlacement = false,
+    String? drawingId,
+  }) async {
+    final controller = TextEditingController(text: initialText);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('ویرایش متن نمودار'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 4,
+          minLines: 1,
+          textDirection: TextDirection.rtl,
+          decoration: const InputDecoration(
+            hintText: 'متن موردنظر را وارد کن',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || value == null || value.isEmpty) return;
+    if (drawingId != null) {
+      final index = _drawings.indexWhere((item) => item.id == drawingId);
+      if (index < 0) return;
+      setState(() => _drawings[index] = _drawings[index].copyWith(text: value));
+      await _saveDrawings();
+    } else {
+      setState(() {
+        _pendingText = value;
+        if (activatePlacement) _activeTool = LBankDrawingType.text;
+      });
+    }
+  }
 
   void _onDrawingToolbarTap() {
     _toolTapCount++;
@@ -404,7 +479,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _onScaleStart(ScaleStartDetails details) {
     // Triangle is tap-sequenced (three independent taps), not a drag gesture.
-    if (_activeTool == LBankDrawingType.triangle) return;
+    if (_activeTool == LBankDrawingType.triangle ||
+        _activeTool == LBankDrawingType.text) return;
     if (_activeTool != null && details.pointerCount == 1) {
       setState(() {
         _drawingStart = details.localFocalPoint;
@@ -455,7 +531,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
-    if (_activeTool == LBankDrawingType.triangle) return;
+    if (_activeTool == LBankDrawingType.triangle ||
+        _activeTool == LBankDrawingType.text) return;
     if (_activeTool != null) {
       if (details.pointerCount == 1) {
         setState(() => _drawingEnd = details.localFocalPoint);
@@ -556,6 +633,26 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       final y = topPad + (high - point.price) / (high - low) * candleHeight;
       return Offset(x, y);
     }).toList(growable: false);
+  }
+
+  void _placeTextAt(Offset screenPoint, Size size) {
+    final anchor = _screenToMarketPoint(screenPoint, size);
+    if (anchor == null) return;
+    final drawing = LBankChartDrawing(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      type: LBankDrawingType.text,
+      anchors: [anchor],
+      text: _pendingText.trim().isEmpty ? 'متن' : _pendingText.trim(),
+    );
+    setState(() {
+      _drawings = [..._drawings, drawing];
+      _selectedDrawingId = drawing.id;
+      _activeTool = null;
+      _drawingStart = null;
+      _drawingEnd = null;
+      _pendingText = 'متن';
+    });
+    _saveDrawings();
   }
 
   void _handleTriangleTap(Offset screenPoint, Size size) {
@@ -736,6 +833,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       context: context,
       builder: (context) => SafeArea(
         child: Wrap(children: [
+          if (current.type == LBankDrawingType.text)
+            ListTile(leading: const Icon(Icons.edit), title: const Text('ویرایش نوشته'), onTap: () => Navigator.pop(context, 'text')),
           ListTile(leading: const Icon(Icons.palette), title: const Text('تغییر رنگ'), onTap: () => Navigator.pop(context, 'color')),
           ListTile(leading: const Icon(Icons.line_weight), title: const Text('تغییر ضخامت'), onTap: () => Navigator.pop(context, 'width')),
           ListTile(leading: const Icon(Icons.delete_outline), title: const Text('حذف ترسیم'), onTap: () => Navigator.pop(context, 'delete')),
@@ -744,7 +843,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'delete') {
+    if (action == 'text' && current.type == LBankDrawingType.text) {
+      await _openTextEditor(
+        initialText: current.text,
+        drawingId: current.id,
+      );
+    } else if (action == 'delete') {
       setState(() {
         _drawings = _drawings.where((d) => d.id != id).toList();
         _selectedDrawingId = null;
@@ -815,6 +919,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   @override
   void dispose() {
     _toolTapTimer?.cancel();
+    _textTapTimer?.cancel();
     _subscription?.cancel();
     _service.dispose();
     super.dispose();
@@ -842,7 +947,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             if (mounted) setState(() {});
           },
           onTapUp: (details) {
-            if (_activeTool == LBankDrawingType.triangle) {
+            if (_activeTool == LBankDrawingType.text) {
+              _placeTextAt(details.localPosition, constraints.biggest);
+            } else if (_activeTool == LBankDrawingType.triangle) {
               _handleTriangleTap(details.localPosition, constraints.biggest);
             } else if (_activeTool == LBankDrawingType.longPosition ||
                 _activeTool == LBankDrawingType.shortPosition) {
@@ -972,6 +1079,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                       ),
                     ),
                   IconButton(
+                    tooltip: 'ابزار متن؛ لمس برای فعال‌سازی، سه لمس سریع برای نوشتن متن',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _onTextToolbarTap,
+                    icon: Icon(Icons.text_fields, size: 19,
+                      color: _activeTool == LBankDrawingType.text
+                          ? theme.colorScheme.primary
+                          : null),
+                  ),
+                  IconButton(
                     tooltip: 'ابزارهای ترسیم؛ سه لمس سریع برای تنظیمات فیبوناچی',
                     icon: Icon(Icons.draw, size: 19, color: _activeTool != null ? theme.colorScheme.primary : null),
                     onPressed: _onDrawingToolbarTap,
@@ -992,6 +1108,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                         _drawingStart = null;
                         _drawingEnd = null;
                         _trianglePoints.clear();
+                        _pendingText = 'متن';
                       }),
                       icon: const Icon(Icons.close, size: 17),
                     ),
@@ -1017,6 +1134,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ],
               ),
             ),
+            if (_activeTool == LBankDrawingType.text)
+              const Padding(
+                padding: EdgeInsets.only(top: 3, bottom: 3),
+                child: Text(
+                  'برای درج نوشته، یک‌بار روی نمودار لمس کن؛ برای ویرایش متن، سه‌بار سریع دکمه متن را لمس کن.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                ),
+              ),
             if (_activeTool == LBankDrawingType.triangle)
               const Padding(
                 padding: EdgeInsets.only(top: 3, bottom: 3),
@@ -1306,7 +1432,8 @@ class _LBankCandlePainter extends CustomPainter {
     }
 
     for (final drawing in drawings) {
-      if (drawing.anchors.length < 2) continue;
+      if (drawing.anchors.isEmpty ||
+          (drawing.anchors.length < 2 && drawing.type != LBankDrawingType.text)) continue;
       Offset screen(LBankChartPoint point) {
         final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
         final candleIndex = index < 0
@@ -1317,7 +1444,9 @@ class _LBankCandlePainter extends CustomPainter {
         return Offset(x, yFor(point.price));
       }
       final a = screen(drawing.anchors.first);
-      final b = screen(drawing.anchors[1]);
+      final b = screen(drawing.anchors.length > 1
+          ? drawing.anchors[1]
+          : drawing.anchors.first);
       final extra = drawing.anchors.length > 2
           ? screen(drawing.anchors[2])
           : null;
@@ -1354,6 +1483,7 @@ class _LBankCandlePainter extends CustomPainter {
         levels: drawing.fibonacciLevels,
         useLevelSnapshot: drawing.fibonacciProfileSlot != null,
         showLabels: drawing.style.showLabels,
+        textValue: drawing.text,
         priceChangePercent: isRange && drawing.anchors.first.price != 0
             ? rangeDirection / drawing.anchors.first.price * 100
             : null,
@@ -1528,6 +1658,7 @@ class _LBankCandlePainter extends CustomPainter {
     List<double> levels = const [],
     bool useLevelSnapshot = false,
     bool showLabels = true,
+    String textValue = '',
     double? priceChangePercent,
   }) {
     final paint = Paint()..color = color..strokeWidth = strokeWidth..style = PaintingStyle.stroke;
@@ -1688,8 +1819,34 @@ class _LBankCandlePainter extends CustomPainter {
         canvas.drawLine(a, b, paint);
         break;
       case LBankDrawingType.text:
-        final tp = TextPainter(text: const TextSpan(text: 'متن', style: TextStyle(color: Colors.orange, fontSize: 13)), textDirection: TextDirection.rtl)..layout();
-        tp.paint(canvas, b);
+        final label = textValue.trim().isEmpty ? 'متن' : textValue;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.right,
+          maxLines: 5,
+        )..layout(maxWidth: math.max(80, size.width * 0.55));
+        final background = Paint()
+          ..color = const Color(0xAA20242B)
+          ..style = PaintingStyle.fill;
+        final rect = Rect.fromLTWH(
+          a.dx - 4,
+          a.dy - 3,
+          tp.width + 8,
+          tp.height + 6,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(4)),
+          background,
+        );
+        tp.paint(canvas, Offset(a.dx, a.dy));
         break;
     }
   }
