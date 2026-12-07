@@ -439,10 +439,17 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final start = _screenToMarketPoint(_drawingStart!, size);
     final end = _screenToMarketPoint(_drawingEnd!, size);
     if (start == null || end == null) return;
+    final isFibonacci = _activeTool == LBankDrawingType.fibonacciRetracement ||
+        _activeTool == LBankDrawingType.fibonacciTrendExtension;
+    final selectedLevels = _activeTool == LBankDrawingType.fibonacciRetracement
+        ? _fibRetracementLevels
+        : _fibExtensionLevels;
     final drawing = LBankChartDrawing(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       type: _activeTool!,
       anchors: [start, end],
+      fibonacciProfileSlot: isFibonacci ? _selectedFibProfile : null,
+      fibonacciLevels: isFibonacci ? List<double>.from(selectedLevels) : const [],
     );
     setState(() {
       _drawings = [..._drawings, drawing];
@@ -1066,7 +1073,17 @@ class _LBankCandlePainter extends CustomPainter {
       final a = screen(drawing.anchors.first);
       final b = screen(drawing.anchors.last);
       final color = Color(drawing.style.colorValue);
-      _paintDrawing(canvas, size, drawing.type, a, b, color: color, strokeWidth: drawing.style.strokeWidth);
+      _paintDrawing(
+        canvas,
+        size,
+        drawing.type,
+        a,
+        b,
+        color: color,
+        strokeWidth: drawing.style.strokeWidth,
+        levels: drawing.fibonacciLevels,
+        showLabels: drawing.style.showLabels,
+      );
       if (drawing.id == selectedDrawingId) {
         final handle = Paint()..color = textColor..style = PaintingStyle.fill;
         canvas.drawCircle(a, 5, handle);
@@ -1190,7 +1207,17 @@ class _LBankCandlePainter extends CustomPainter {
     textPainter.paint(canvas, Offset(infoX, infoY));
   }
 
-  void _paintDrawing(Canvas canvas, Size size, LBankDrawingType type, Offset a, Offset b, {Color color = const Color(0xFFFFB74D), double strokeWidth = 1.8}) {
+  void _paintDrawing(
+    Canvas canvas,
+    Size size,
+    LBankDrawingType type,
+    Offset a,
+    Offset b, {
+    Color color = const Color(0xFFFFB74D),
+    double strokeWidth = 1.8,
+    List<double> levels = const [],
+    bool showLabels = true,
+  }) {
     final paint = Paint()..color = color..strokeWidth = strokeWidth..style = PaintingStyle.stroke;
     switch (type) {
       case LBankDrawingType.horizontalLine:
@@ -1210,15 +1237,30 @@ class _LBankCandlePainter extends CustomPainter {
       case LBankDrawingType.fibonacciTrendExtension:
         canvas.drawLine(a, b, paint);
         final top = math.min(a.dy, b.dy), bottom = math.max(a.dy, b.dy);
-        final levels = type == LBankDrawingType.fibonacciRetracement
-            ? fibRetracementLevels
-            : fibExtensionLevels;
-        for (final level in levels) {
+        final activeLevels = levels.isNotEmpty
+            ? levels
+            : (type == LBankDrawingType.fibonacciRetracement
+                ? fibRetracementLevels
+                : fibExtensionLevels);
+        for (final level in activeLevels) {
           final y = top + (bottom - top) * level;
           final levelPaint = Paint()
             ..color = color.withValues(alpha: 0.8)
             ..strokeWidth = strokeWidth;
-          canvas.drawLine(Offset(math.min(a.dx, b.dx), y), Offset(math.max(a.dx, b.dx), y), levelPaint);
+          canvas.drawLine(
+            Offset(math.min(a.dx, b.dx), y),
+            Offset(math.max(a.dx, b.dx), y),
+            levelPaint,
+          );
+          if (showLabels) {
+            _drawText(
+              canvas,
+              level.toString(),
+              Offset(math.max(a.dx, b.dx) + 3, y - 5),
+              TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w600),
+              maxWidth: math.max(1, size.width - math.max(a.dx, b.dx) - 70),
+            );
+          }
         }
         break;
       case LBankDrawingType.trendLine:
