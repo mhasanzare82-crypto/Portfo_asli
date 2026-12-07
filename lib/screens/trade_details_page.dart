@@ -2767,27 +2767,50 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       // Fetch historical candles only as part of the close operation.
       // A missing/invalid response aborts closing; the open trade is retained.
       final historyService = LBankKlineService();
-      List<LBankKline> fetchedCandles;
+      final candleByTime = <int, LBankKline>{};
+      final intervalMs = switch (interval) {
+        '1m' => 60000,
+        '5m' => 300000,
+        '15m' => 900000,
+        '1h' => 3600000,
+        '4h' => 14400000,
+        '1d' => 86400000,
+        _ => throw FormatException('تایم‌فریم نامعتبر LBank: $interval'),
+      };
       try {
-        fetchedCandles = await historyService.fetchHistory(
-          symbol: _trade.assetSymbol,
-          interval: interval,
-          startTime: _trade.entryTime,
-          endTime: exitTime,
-          limit: 1000,
-        );
+        var chunkStart = _trade.entryTime.toUtc();
+        final endUtc = exitTime.toUtc();
+        while (!chunkStart.isAfter(endUtc)) {
+          // 999 intervals plus both boundary timestamps fit within the
+          // exchange's 1000-candle maximum per request.
+          var chunkEnd = chunkStart.add(
+            Duration(milliseconds: intervalMs * 999),
+          );
+          if (chunkEnd.isAfter(endUtc)) chunkEnd = endUtc;
+          final fetched = await historyService.fetchHistory(
+            symbol: _trade.assetSymbol,
+            interval: interval,
+            startTime: chunkStart,
+            endTime: chunkEnd,
+            limit: 1000,
+          );
+          for (final candle in fetched) {
+            final time = candle.time.millisecondsSinceEpoch;
+            if (time >= _trade.entryTime.millisecondsSinceEpoch &&
+                time <= exitTime.millisecondsSinceEpoch &&
+                candle.close > 0) {
+              candleByTime[time] = candle;
+            }
+          }
+          if (chunkEnd.isAtSameMomentAs(endUtc)) break;
+          final nextStart = chunkEnd.add(const Duration(milliseconds: 1));
+          if (!nextStart.isAfter(chunkStart)) {
+            throw StateError('تقسیم بازه زمانی کندل‌های LBank متوقف شد.');
+          }
+          chunkStart = nextStart;
+        }
       } finally {
         await historyService.dispose();
-      }
-
-      final candleByTime = <int, LBankKline>{};
-      for (final candle in fetchedCandles) {
-        final time = candle.time.millisecondsSinceEpoch;
-        if (time >= _trade.entryTime.millisecondsSinceEpoch &&
-            time <= exitTime.millisecondsSinceEpoch &&
-            candle.close > 0) {
-          candleByTime[time] = candle;
-        }
       }
       if (candleByTime.isEmpty) {
         throw Exception('کندل تاریخی معتبری از LBank دریافت نشد؛ معامله بسته نشد.');
