@@ -4314,7 +4314,7 @@ class _NewTradePageState extends State<NewTradePage> {
             child: FilledButton.icon(
               onPressed: _saving ? null : _saveTrade,
               icon: _saving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 19,
                       height: 19,
                       child: CircularProgressIndicator(
