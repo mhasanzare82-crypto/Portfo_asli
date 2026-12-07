@@ -2,6 +2,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
 import '../models/trade.dart';
+import 'trade_pnl_history_repository.dart';
+import '../services/trade_pnl_tracking_service.dart';
 
 class TradeRepository {
   TradeRepository({
@@ -27,6 +29,11 @@ class TradeRepository {
         );
       },
     );
+
+    if (trade.tradeStatus == TradeStatus.open) {
+      await TradePnlHistoryRepository.instance.ensureEntrySample(trade);
+    }
+    await TradePnlTrackingService.syncService();
   }
 
   Future<void> updateTrade(Trade trade) async {
@@ -53,6 +60,13 @@ class TradeRepository {
         );
       },
     );
+
+    if (trade.tradeStatus == TradeStatus.open) {
+      await TradePnlHistoryRepository.instance.ensureEntrySample(trade);
+    } else {
+      await TradePnlHistoryRepository.instance.recordFinalSample(trade);
+    }
+    await TradePnlTrackingService.syncService();
   }
 
   // ============================================================
@@ -104,6 +118,19 @@ class TradeRepository {
         'Trade not found: $tradeId',
       );
     }
+
+    await db.insert(
+      'trade_pnl_history',
+      {
+        'trade_id': tradeId,
+        'recorded_at': exitTime.toUtc().toIso8601String(),
+        'market_price': exitPrice,
+        'pnl_usdt': finalPnl,
+        'roi_percent': finalRoiPercent,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await TradePnlTrackingService.syncService();
   }
 
   // ============================================================
