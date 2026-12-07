@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'services/lbank_futures_symbols_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/trade_pnl_tracking_service.dart';
+
 import 'screens/home_page.dart';
 import 'screens/theme_settings_page.dart';
 import 'screens/color_settings_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  TradePnlTrackingService.initialize();
 
   // Start loading the complete futures symbol list into memory immediately.
   LBankFuturesSymbolsService.instance.load().catchError((_) => <String>[]);
@@ -75,6 +78,14 @@ void main() async {
       initialCustomColor: customColor,
     ),
   );
+
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      await TradePnlTrackingService.syncService();
+    } catch (error) {
+      debugPrint('Could not resume trade PnL tracking: $error');
+    }
+  });
 }
 
 Color? _colorFromInt(int? value) {

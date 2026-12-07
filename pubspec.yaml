@@ -20,6 +20,7 @@ dependencies:
 
   # اعلان‌ها
   flutter_local_notifications: ^20.1.0
+  flutter_foreground_task: ^11.0.3
 
   # تاریخ شمسی
   shamsi_date: ^1.1.1
