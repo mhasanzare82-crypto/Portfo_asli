@@ -57,6 +57,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Offset? _drawingStart;
   Offset? _drawingEnd;
   final List<Offset> _trianglePoints = [];
+  final List<Offset> _channelPoints = [];
   Timer? _toolTapTimer;
   int _toolTapCount = 0;
   Timer? _textTapTimer;
@@ -186,6 +187,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       _drawingStart = null;
       _drawingEnd = null;
       _trianglePoints.clear();
+      _channelPoints.clear();
     });
   }
 
@@ -481,7 +483,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   void _onScaleStart(ScaleStartDetails details) {
     // Triangle is tap-sequenced (three independent taps), not a drag gesture.
     if (_activeTool == LBankDrawingType.triangle ||
-        _activeTool == LBankDrawingType.text) return;
+        _activeTool == LBankDrawingType.text ||
+        _activeTool == LBankDrawingType.fibonacciChannel) return;
     if (_activeTool != null && details.pointerCount == 1) {
       setState(() {
         _drawingStart = details.localFocalPoint;
@@ -533,7 +536,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
     if (_activeTool == LBankDrawingType.triangle ||
-        _activeTool == LBankDrawingType.text) return;
+        _activeTool == LBankDrawingType.text ||
+        _activeTool == LBankDrawingType.fibonacciChannel) return;
     if (_activeTool != null) {
       if (details.pointerCount == 1) {
         setState(() => _drawingEnd = details.localFocalPoint);
@@ -652,6 +656,42 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       _drawingStart = null;
       _drawingEnd = null;
       _pendingText = 'متن';
+    });
+    _saveDrawings();
+  }
+
+  void _handleFibonacciChannelTap(Offset screenPoint, Size size) {
+    final point = _screenToMarketPoint(screenPoint, size);
+    if (point == null) return;
+    if (_channelPoints.length < 2) {
+      setState(() => _channelPoints.add(screenPoint));
+      return;
+    }
+    final anchors = <LBankChartPoint>[
+      ..._channelPoints,
+      screenPoint,
+    ].map((item) => _screenToMarketPoint(item, size)).whereType<LBankChartPoint>().toList(growable: false);
+    if (anchors.length != 3) return;
+    final profile = _fibProfiles.firstWhere(
+      (item) => item.slot == _selectedFibProfile,
+      orElse: () => _fibProfiles.first,
+    );
+    final levels = profile.retracement
+        .where((item) => item.enabled)
+        .map((item) => item.value)
+        .toList(growable: false);
+    final drawing = LBankChartDrawing(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      type: LBankDrawingType.fibonacciChannel,
+      anchors: anchors,
+      fibonacciProfileSlot: profile.slot,
+      fibonacciLevels: levels,
+    );
+    setState(() {
+      _drawings = [..._drawings, drawing];
+      _selectedDrawingId = drawing.id;
+      _channelPoints.clear();
+      _activeTool = null;
     });
     _saveDrawings();
   }
@@ -954,6 +994,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           onTapUp: (details) {
             if (_activeTool == LBankDrawingType.text) {
               _placeTextAt(details.localPosition, constraints.biggest);
+            } else if (_activeTool == LBankDrawingType.fibonacciChannel) {
+              _handleFibonacciChannelTap(details.localPosition, constraints.biggest);
             } else if (_activeTool == LBankDrawingType.triangle) {
               _handleTriangleTap(details.localPosition, constraints.biggest);
             } else if (_activeTool == LBankDrawingType.longPosition ||
@@ -985,6 +1027,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               draftStart: _drawingStart,
               draftEnd: _drawingEnd,
               draftTrianglePoints: _trianglePoints,
+              draftChannelPoints: _channelPoints,
               activeTool: _activeTool,
               fibRetracementLevels: _fibRetracementLevels,
               fibExtensionLevels: _fibExtensionLevels,
@@ -1113,6 +1156,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                         _drawingStart = null;
                         _drawingEnd = null;
                         _trianglePoints.clear();
+                        _channelPoints.clear();
                         _pendingText = 'متن';
                       }),
                       icon: const Icon(Icons.close, size: 17),
@@ -1139,6 +1183,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ],
               ),
             ),
+            if (_activeTool == LBankDrawingType.fibonacciChannel)
+              const Padding(
+                padding: EdgeInsets.only(top: 3, bottom: 3),
+                child: Text(
+                  'کانال فیبوناچی: لمس اول و دوم برای خط روند، لمس سوم برای تعیین فاصله کانال',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                ),
+              ),
             if (_activeTool == LBankDrawingType.text)
               const Padding(
                 padding: EdgeInsets.only(top: 3, bottom: 3),
@@ -1243,6 +1296,7 @@ class _LBankCandlePainter extends CustomPainter {
     required this.draftStart,
     required this.draftEnd,
     required this.draftTrianglePoints,
+    required this.draftChannelPoints,
     required this.activeTool,
     required this.fibRetracementLevels,
     required this.fibExtensionLevels,
@@ -1261,6 +1315,7 @@ class _LBankCandlePainter extends CustomPainter {
   final Offset? draftStart;
   final Offset? draftEnd;
   final List<Offset> draftTrianglePoints;
+  final List<Offset> draftChannelPoints;
   final LBankDrawingType? activeTool;
   final List<double> fibRetracementLevels;
   final List<double> fibExtensionLevels;
@@ -1481,6 +1536,9 @@ class _LBankCandlePainter extends CustomPainter {
         a,
         b,
         thirdAnchor: extra,
+        channelLevels: drawing.fibonacciLevels,
+        extendChannelLeft: drawing.style.extendLeft,
+        extendChannelRight: drawing.style.extendRight,
         positionRiskPercent: riskPercent,
         positionRewardPercent: rewardPercent,
         color: color,
@@ -1521,6 +1579,22 @@ class _LBankCandlePainter extends CustomPainter {
                     (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange) * 100)
             : null,
       );
+    }
+
+    if (activeTool == LBankDrawingType.fibonacciChannel && draftChannelPoints.isNotEmpty) {
+      final guide = Paint()
+        ..color = const Color(0xFFFFB74D)
+        ..strokeWidth = 1.6
+        ..style = PaintingStyle.stroke;
+      for (final point in draftChannelPoints) {
+        canvas.drawCircle(point, 4, guide);
+      }
+      if (draftChannelPoints.length >= 2) {
+        canvas.drawLine(draftChannelPoints[0], draftChannelPoints[1], guide);
+      }
+      if (draftChannelPoints.length >= 2 && draftChannelPoints.length < 3) {
+        canvas.drawLine(draftChannelPoints[0], draftChannelPoints[1], guide);
+      }
     }
 
     if (activeTool == LBankDrawingType.triangle && draftTrianglePoints.isNotEmpty) {
@@ -1656,6 +1730,9 @@ class _LBankCandlePainter extends CustomPainter {
     Offset a,
     Offset b, {
     Offset? thirdAnchor,
+    List<double> channelLevels = const [],
+    bool extendChannelLeft = false,
+    bool extendChannelRight = false,
     double? positionRiskPercent,
     double? positionRewardPercent,
     Color color = const Color(0xFFFFB74D),
@@ -1788,7 +1865,40 @@ class _LBankCandlePainter extends CustomPainter {
         labelPainter.paint(canvas, Offset(labelX, labelY));
         break;
       case LBankDrawingType.fibonacciChannel:
-        canvas.drawRect(Rect.fromPoints(a, b), paint);
+        if (thirdAnchor == null) break;
+        final dx = b.dx - a.dx;
+        final dy = b.dy - a.dy;
+        final length = math.sqrt(dx * dx + dy * dy);
+        if (length <= 0.001) break;
+        final normal = Offset(-dy / length, dx / length);
+        final signedDistance = (thirdAnchor.dx - a.dx) * normal.dx +
+            (thirdAnchor.dy - a.dy) * normal.dy;
+        if (signedDistance.abs() <= 0.5) break;
+        final levels = channelLevels.isEmpty
+            ? const [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0]
+            : channelLevels;
+        final extension = length * 4;
+        final start = a - Offset(dx / length, dy / length) *
+            (extendChannelLeft ? extension : 0);
+        final end = b + Offset(dx / length, dy / length) *
+            (extendChannelRight ? extension : 0);
+        for (final level in levels) {
+          final offset = normal * (signedDistance * level);
+          final linePaint = Paint()
+            ..color = color
+            ..strokeWidth = strokeWidth
+            ..style = PaintingStyle.stroke;
+          canvas.drawLine(start + offset, end + offset, linePaint);
+          if (showLabels) {
+            _drawText(
+              canvas,
+              level.toString(),
+              end + offset + const Offset(4, -5),
+              TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w600),
+              maxWidth: math.max(1, size.width - end.dx - 72),
+            );
+          }
+        }
         break;
       case LBankDrawingType.fibonacciRetracement:
       case LBankDrawingType.fibonacciTrendExtension:
