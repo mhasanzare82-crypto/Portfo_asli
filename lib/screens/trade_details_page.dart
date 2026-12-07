@@ -2667,8 +2667,8 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
   Future<void> _closeTrade() async {
     if (_trade.tradeStatus == TradeStatus.closed || _saving) return;
 
-    final exitPrice = _currentPrice;
-    if (exitPrice <= 0) {
+    final dialogExitPrice = _currentPrice;
+    if (dialogExitPrice <= 0) {
       _message('قیمت فعلی معتبر نیست.');
       return;
     }
@@ -2680,7 +2680,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('بستن معامله به‌صورت کامل یا جزئی'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('قیمت خروج: ${numbers.formatNumber(exitPrice, decimals: _decimalPlaces, trimTrailingZeros: false)}'),
+            Text('قیمت فعلی تقریبی: ${numbers.formatNumber(dialogExitPrice, decimals: _decimalPlaces, trimTrailingZeros: false)}'),
             const SizedBox(height: 10),
             Text('درصد حجم برای بستن: ${numbers.formatNumber(closePercent, decimals: _decimalPlaces, trimTrailingZeros: false)}٪'),
             Slider(
@@ -2710,6 +2710,13 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       ),
     );
     if (selectedPercent == null || selectedPercent <= 0) return;
+
+    // Use the latest available price at the user's close confirmation.
+    final exitPrice = _currentPrice;
+    if (exitPrice <= 0) {
+      _message('قیمت خروج در لحظه تأیید معتبر نیست؛ معامله باز باقی ماند.');
+      return;
+    }
 
     closePercent = selectedPercent;
     final closeRatio = closePercent / 100;
