@@ -1538,20 +1538,49 @@ class _NewTradePageState extends State<NewTradePage> {
       'psychology': Icons.psychology_outlined,
       'technical': Icons.compare_arrows,
     };
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final category in ['questions', 'psychology', 'technical'])
-        if ((category == 'questions' && _showQuestionsSection) ||
-            (category != 'questions' && _showChecklistsSection))
-          if (sections[category]!.isNotEmpty)
-            _buildSection(
-              title: titles[category]!,
-              icon: icons[category]!,
-              children: _buildPreTradeCollections(
-                sections[category]!,
-                category,
-              ),
-            ),
-    ]);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final category in ['questions', 'psychology', 'technical'])
+            if ((category == 'questions' && _showQuestionsSection) ||
+                (category != 'questions' && _showChecklistsSection))
+              if (sections[category]!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(icons[category], size: 20, color: AppColors.button),
+                          const SizedBox(width: 7),
+                          Text(
+                            titles[category]!,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              List.filled(80, '·').join(),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              softWrap: false,
+                              style: TextStyle(color: AppColors.secondaryText, fontSize: 13, letterSpacing: 1),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ..._buildPreTradeCollections(sections[category]!, category),
+                    ],
+                  ),
+                ),
+        ],
+      ),
+    );
   }
 
   String _preTradeCollectionKey(String category, String collectionName) =>
@@ -2597,171 +2626,6 @@ class _NewTradePageState extends State<NewTradePage> {
         // قیمت لحظه‌ای + دکمه اعمال قیمت + اعشار قیمت
         // ======================================================
 
-        if (_livePrice != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              alignment: WrapAlignment.start,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                // ==============================================
-                // قیمت لحظه‌ای
-                // ==============================================
-
-                SizedBox(
-                  width: 132,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.boxBackground,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.wifi_tethering,
-                          color: AppColors.livePrice,
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            'قیمت لحظه‌ای: '
-                            '${numbers.formatNumber(_toDouble(_livePrice!.toStringAsFixed(0)), decimals: 0)}',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.livePrice,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // ==============================================
-                // دکمه قیمت لحظه‌ای
-                // ==============================================
-
-                SizedBox(
-                  width: 82,
-                  height: 34,
-                  child: FilledButton.tonal(
-                    onPressed: _setLivePriceToTradeLevels,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 3,
-                      ),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                    ),
-                    child: const Text(
-                      'قیمت لحظه‌ای',
-                      style: TextStyle(
-                        fontSize: 10,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-
-                // ==============================================
-                // اعشار قیمت
-                // ==============================================
-
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'اعشار قیمت',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    SizedBox(
-                      width: 105,
-                      height: 32,
-                      child: SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment<int>(
-                            value: 0,
-                            label: Text(
-                              '0',
-                              style: TextStyle(fontSize: 9),
-                            ),
-                          ),
-                          ButtonSegment<int>(
-                            value: 1,
-                            label: Text(
-                              '1',
-                              style: TextStyle(fontSize: 9),
-                            ),
-                          ),
-                          ButtonSegment<int>(
-                            value: 2,
-                            label: Text(
-                              '2',
-                              style: TextStyle(fontSize: 9),
-                            ),
-                          ),
-                          ButtonSegment<int>(
-                            value: 3,
-                            label: Text(
-                              '3',
-                              style: TextStyle(fontSize: 9),
-                            ),
-                          ),
-                          ButtonSegment<int>(
-                            value: 4,
-                            label: Text(
-                              '4',
-                              style: TextStyle(fontSize: 9),
-                            ),
-                          ),
-                        ],
-                        selected: {
-                          _priceDecimalDigits,
-                        },
-                        onSelectionChanged: (selection) {
-                          setState(() {
-                            _priceDecimalDigits = selection.first;
-                          });
-                          _applyPriceDisplayPrecision();
-                        },
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 1,
-                          ),
-                          minimumSize: const Size(0, 30),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          visualDensity: VisualDensity.compact,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
         // ======================================================
         // فاصله
         // ======================================================
@@ -3238,13 +3102,6 @@ class _NewTradePageState extends State<NewTradePage> {
         ),
 
         const SizedBox(height: 10),
-        _compactNumberField(
-          controller: _dollarRateController,
-          label: 'قیمت هر دلار به تومان',
-          englishLabel: 'USD / Toman',
-        ),
-        const SizedBox(height: 7),
-
         // ============================================================
         // دکمه‌های تغییر مارجین و اهرم
         // ============================================================
@@ -3354,46 +3211,6 @@ class _NewTradePageState extends State<NewTradePage> {
           height: 8,
         ),
 
-        // ============================================================
-        // کارمزد
-        // هم‌اندازه دکمه‌های کوچک
-        // ============================================================
-
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            width: 82,
-            height: 31,
-            child: TextField(
-              controller: _feeController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: const TextStyle(
-                fontSize: 10,
-              ),
-              decoration: _inputDecoration(
-                label: 'کارمزد',
-                englishLabel: 'Fee',
-                suffixText: '%',
-              ).copyWith(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 5,
-                ),
-                labelStyle: const TextStyle(
-                  fontSize: 9,
-                ),
-                floatingLabelStyle: const TextStyle(
-                  fontSize: 8,
-                ),
-                suffixStyle: const TextStyle(
-                  fontSize: 9,
-                ),
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -4459,53 +4276,54 @@ class _NewTradePageState extends State<NewTradePage> {
   // ============================================================
   Widget _buildTopActionRow() {
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 18,
-      ),
-      child: Row(
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            flex: 2,
+          _compactNumberField(
+            controller: _dollarRateController,
+            label: 'قیمت هر دلار به تومان',
+            englishLabel: 'USD / Toman',
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
             child: SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _saveTrade,
-                icon: _saving
-                    ? SizedBox(
-                        width: 19,
-                        height: 19,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.buttonText,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.save_outlined,
-                      ),
-                label: Text(
-                  _saving ? 'در حال ذخیره...' : 'ثبت معامله',
+              width: 110,
+              height: 34,
+              child: TextField(
+                controller: _feeController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(fontSize: 11),
+                decoration: _inputDecoration(
+                  label: 'کارمزد',
+                  englishLabel: 'Fee',
+                  suffixText: '%',
+                ).copyWith(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  labelStyle: const TextStyle(fontSize: 10),
+                  floatingLabelStyle: const TextStyle(fontSize: 9),
                 ),
               ),
             ),
           ),
-          const SizedBox(
-            width: 6,
-          ),
-          Expanded(
-            child: _buildAlertButtonWithLabel(
-              title: 'حد ضرر',
-              enabled: _stopAlertEnabled,
-              onPressed: _toggleStopAlert,
-            ),
-          ),
-          const SizedBox(
-            width: 6,
-          ),
-          Expanded(
-            child: _buildAlertButtonWithLabel(
-              title: 'حد سود',
-              enabled: _targetAlertEnabled,
-              onPressed: _toggleTargetAlert,
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _saveTrade,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.buttonText,
+                      ),
+                    )
+                  : const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'در حال ذخیره...' : 'ثبت معامله'),
             ),
           ),
         ],
@@ -4854,33 +4672,66 @@ class _NewTradePageState extends State<NewTradePage> {
         ),
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('کابین معاملاتی'),
+            title: const Text(
+              'کابین معاملاتی',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
             actions: [
-              IconButton(
-                tooltip: 'زنگوله حد ضرر',
-                onPressed: _toggleStopAlert,
-                color: _stopAlertEnabled ? AppColors.loss : null,
-                icon: const Icon(Icons.notifications_active_outlined),
-              ),
-              IconButton(
-                tooltip: 'زنگوله حد سود',
-                onPressed: _toggleTargetAlert,
-                color: _targetAlertEnabled ? AppColors.profit : null,
-                icon: const Icon(Icons.notifications_active_outlined),
-              ),
-              TextButton.icon(
-                onPressed: _saving ? null : _saveTrade,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined, size: 18),
-                label: Text(
-                  _saving ? 'ثبت...' : 'ثبت معامله',
-                  style: const TextStyle(fontSize: 11),
+              if (_livePrice != null)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 190),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.wifi_tethering, color: AppColors.livePrice, size: 17),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          '${_symbolController.text.trim().toUpperCase()}  ${_formatAssetPrice(_livePrice!)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.livePrice),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.profit.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text('LIVE', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: AppColors.profit)),
+                      ),
+                    ],
+                  ),
                 ),
+              PopupMenuButton<String>(
+                tooltip: 'تنظیمات کابین',
+                icon: const Icon(Icons.settings_outlined),
+                onSelected: (value) {
+                  if (value == 'stop_alert') {
+                    _toggleStopAlert();
+                  } else if (value == 'target_alert') {
+                    _toggleTargetAlert();
+                  } else if (value.startsWith('decimals_')) {
+                    final digits = int.tryParse(value.substring(9));
+                    if (digits != null && digits >= 0 && digits <= 4) {
+                      setState(() => _priceDecimalDigits = digits);
+                      _applyPriceDisplayPrecision();
+                    }
+                  }
+                },
+                itemBuilder: (context) => [
+                  CheckedPopupMenuItem<String>(value: 'stop_alert', checked: _stopAlertEnabled, child: const Text('هشدار حد ضرر')),
+                  CheckedPopupMenuItem<String>(value: 'target_alert', checked: _targetAlertEnabled, child: const Text('هشدار حد سود')),
+                  const PopupMenuDivider(),
+                  for (var digits = 0; digits <= 4; digits++)
+                    CheckedPopupMenuItem<String>(
+                      value: 'decimals_$digits',
+                      checked: _priceDecimalDigits == digits,
+                      child: Text('اعشار قیمت: $digits'),
+                    ),
+                ],
               ),
             ],
           ),
@@ -4895,39 +4746,35 @@ class _NewTradePageState extends State<NewTradePage> {
                   30,
                 ),
                 children: [
-                  // خلاصه سه ردیفی
-                  _buildTopSummarySection(),
+                  // چارت LBank و دسترسی به سایت‌ها، پیش از ماشین‌حساب
+                  if (_showWebsitesSection) ...[
+                    _buildQuickWebsitesSection(),
+                    const Divider(height: 22, thickness: 1),
+                  ],
 
-                  // قیمت‌ها و مدیریت معامله
+                  // ماشین‌حساب معاملاتی
+                  _buildTopSummarySection(),
+                  const Divider(height: 22, thickness: 1),
+
+                  // قیمت ورود، حد سود و حد ضرر
                   _buildPriceSection(),
 
                   // سرمایه، حجم و اهرم
                   _buildCapitalSection(),
+                  const Divider(height: 22, thickness: 1),
 
-                  // وضعیت لحظه‌ای و افت سرمایه در صفحه جزئیات معامله نمایش داده می‌شوند.
-
-                  // موقعیت قیمت
                   _buildProgressSection(),
-
                   _buildOptionalSectionToggles(),
 
-                  // بخش‌های اختیاری بلافاصله بعد از کلیدهای نمایش قرار می‌گیرند
-                  // تا کاربر مجبور نباشد برای پیدا کردن آن‌ها تا انتهای فرم برود.
-                  if (_showWebsitesSection) _buildQuickWebsitesSection(),
-
-                  // سوالات و چک‌لیست‌ها با نمایش مستقل
+                  const Divider(height: 18, thickness: 1),
                   _buildPreTradeSection(),
 
-                  // تصاویر
                   _buildImagesSection(),
-
-                  // فیلدهای سفارشی
                   _buildCustomFieldsSection(),
-
-                  // زمان ثبت معامله
                   _buildTradeTimeSection(),
 
-                  // باکس LBank در کنار سایت‌های Faraz و TradingView نمایش داده می‌شود.
+                  // قیمت دلار و کارمزد در پایین فرم، پیش از ثبت نهایی
+                  _buildTopActionRow(),
                 ],
               ),
             ),
