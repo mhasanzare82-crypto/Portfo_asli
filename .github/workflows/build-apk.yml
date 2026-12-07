@@ -10,6 +10,7 @@ on:
       - feature/lbank-compact-form-volume-asset-reset
       - feature/lbank-public-kline-chart
       - feature/lbank-chart-drawing-tools
+      - feature/trade-pnl-live-history
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
