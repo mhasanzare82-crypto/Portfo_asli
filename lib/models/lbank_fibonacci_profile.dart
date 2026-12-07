@@ -106,7 +106,7 @@ class LBankFibonacciProfilesCodec {
       (index) => LBankFibonacciProfile(
         slot: index + 1,
         retracement: retracement
-            .map((value) => const LBankFibonacciLevel(value: value))
+            .map((value) => LBankFibonacciLevel(value: value))
             .toList(growable: false),
         extension: extension
             .map((value) => const LBankFibonacciLevel(value: value))
