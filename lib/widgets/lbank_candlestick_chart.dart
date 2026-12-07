@@ -882,6 +882,18 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             ListTile(leading: const Icon(Icons.edit), title: const Text('ویرایش نوشته'), onTap: () => Navigator.pop(context, 'text')),
           ListTile(leading: const Icon(Icons.palette), title: const Text('تغییر رنگ'), onTap: () => Navigator.pop(context, 'color')),
           ListTile(leading: const Icon(Icons.line_weight), title: const Text('تغییر ضخامت'), onTap: () => Navigator.pop(context, 'width')),
+          if (current.type == LBankDrawingType.fibonacciChannel) ...[
+            ListTile(
+              leading: Icon(current.style.extendLeft ? Icons.check_box : Icons.check_box_outline_blank),
+              title: Text(current.style.extendLeft ? 'غیرفعال‌کردن گسترش به چپ' : 'گسترش کانال به چپ'),
+              onTap: () => Navigator.pop(context, 'extendLeft'),
+            ),
+            ListTile(
+              leading: Icon(current.style.extendRight ? Icons.check_box : Icons.check_box_outline_blank),
+              title: Text(current.style.extendRight ? 'غیرفعال‌کردن گسترش به راست' : 'گسترش کانال به راست'),
+              onTap: () => Navigator.pop(context, 'extendRight'),
+            ),
+          ],
           ListTile(leading: const Icon(Icons.delete_outline), title: const Text('حذف ترسیم'), onTap: () => Navigator.pop(context, 'delete')),
           ListTile(leading: const Icon(Icons.close), title: const Text('لغو انتخاب'), onTap: () => Navigator.pop(context, 'close')),
         ]),
@@ -898,6 +910,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
         _drawings = _drawings.where((d) => d.id != id).toList();
         _selectedDrawingId = null;
       });
+      await _saveDrawings();
+    } else if (action == 'extendLeft' || action == 'extendRight') {
+      final style = action == 'extendLeft'
+          ? current.style.copyWith(extendLeft: !current.style.extendLeft)
+          : current.style.copyWith(extendRight: !current.style.extendRight);
+      setState(() => _drawings[index] = current.copyWith(style: style));
       await _saveDrawings();
     } else if (action == 'color' || action == 'width') {
       final style = action == 'color'
