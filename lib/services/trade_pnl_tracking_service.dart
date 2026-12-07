@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../calculators/pnl_calculator.dart';
 import '../database/app_database.dart';
@@ -67,7 +68,12 @@ class TradePnlTrackingService {
       await FlutterForegroundTask.requestNotificationPermission();
     }
 
-    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+    final preferences = await SharedPreferences.getInstance();
+    final batteryPromptShown =
+        preferences.getBool('trade_pnl_battery_exemption_prompted') ?? false;
+    if (!batteryPromptShown &&
+        !await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      await preferences.setBool('trade_pnl_battery_exemption_prompted', true);
       await FlutterForegroundTask.requestIgnoreBatteryOptimization();
     }
 
