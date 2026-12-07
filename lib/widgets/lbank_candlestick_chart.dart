@@ -586,7 +586,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           -(_visibleCount + 20),
           math.max(0, _candles.length - _visibleCount) + _visibleCount + 20,
         ).toInt();
-        if (priceRange > 0) _priceOffset -= details.focalPointDelta.dy * priceRange / candleHeight;
+        if (priceRange > 0) _priceOffset += details.focalPointDelta.dy * priceRange / candleHeight;
         _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
       });
       return;
@@ -1339,7 +1339,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               ),
             const SizedBox(height: 3),
             Text(
-              'منبع داده: API عمومی LBank  •  حرکت افقی: جابه‌جایی نمودار؛ زوم زمانی: دو انگشت؛ زوم قیمت: کشیدن محور سمت راست.',
+              'منبع داده: API عمومی LBank  •  حرکت نمودار: کشیدن به چهار جهت؛ زوم زمانی: دو انگشت؛ زوم قیمت: کشیدن محور سمت راست.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 9,
