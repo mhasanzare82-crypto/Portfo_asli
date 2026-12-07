@@ -925,6 +925,13 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                     icon: Icon(Icons.draw, size: 19, color: _activeTool != null ? theme.colorScheme.primary : null),
                     onPressed: _onDrawingToolbarTap,
                   ),
+                  if (_selectedDrawingId != null)
+                    IconButton(
+                      tooltip: 'ویرایش ترسیم انتخاب‌شده',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _editSelectedDrawing,
+                      icon: const Icon(Icons.tune, size: 17),
+                    ),
                   if (_activeTool != null)
                     IconButton(
                       tooltip: 'لغو ابزار ترسیم',
@@ -1309,9 +1316,11 @@ class _LBankCandlePainter extends CustomPainter {
         draftEnd!,
         color: draftColor,
         priceChangePercent: activeTool == LBankDrawingType.datePriceRange
-            ? ((maxPrice - (draftEnd!.dy - topPad) / candleHeight * priceRange) -
-                (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange)) /
-                (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange) * 100
+            ? ((maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange) == 0
+                ? 0.0
+                : ((maxPrice - (draftEnd!.dy - topPad) / candleHeight * priceRange) -
+                    (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange)) /
+                    (maxPrice - (draftStart!.dy - topPad) / candleHeight * priceRange) * 100)
             : null,
       );
     }
@@ -1364,7 +1373,7 @@ class _LBankCandlePainter extends CustomPainter {
     final endPrice = priceAt(endPoint);
     final delta = endPrice - startPrice;
     final percent = startPrice == 0 ? 0.0 : delta / startPrice * 100;
-    final slot = plotWidth / visible.length;
+    final slot = plotWidth / (visible.length + 20);
     int candleIndex(Offset point) => ((point.dx - leftPad) / slot)
         .floor()
         .clamp(0, visible.length - 1)
