@@ -487,6 +487,61 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     ]);
   }
 
+  Widget _buildTradePricePosition() {
+    final entry = _trade.entryPrice;
+    final stop = _trade.stopPrice;
+    final target = _trade.targetPrice;
+    final current = _currentPrice;
+    if (entry == null || stop == null || target == null || current <= 0) {
+      return const SizedBox.shrink();
+    }
+    final isLong = _trade.tradeDirection == TradeDirection.long;
+    final total = isLong ? target - stop : stop - target;
+    final progress = total > 0
+        ? (isLong ? (current - stop) / total : (stop - current) / total)
+            .clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('موقعیت قیمت (Price Position)', textAlign: TextAlign.right,
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: Text('حد ضرر: ${stop.toString()}',
+                textAlign: TextAlign.right,
+                style: const TextStyle(color: Colors.red, fontSize: 11))),
+              Expanded(child: Text('ورود: ${entry.toString()}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11))),
+              Expanded(child: Text('حد سود: ${target.toString()}',
+                textAlign: TextAlign.left,
+                style: const TextStyle(color: Colors.green, fontSize: 11))),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 12,
+                backgroundColor: Colors.red.withValues(alpha: 0.22),
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('قیمت فعلی: ${current.toString()}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11)),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTradeNotesSection() {
     return Padding(
       padding: const EdgeInsets.only(top: 20, bottom: 12),
@@ -3714,6 +3769,9 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                               childCount:
                                   _showAllFields ? _parameterOrder.length : 0,
                             ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: _buildTradePricePosition(),
                           ),
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),

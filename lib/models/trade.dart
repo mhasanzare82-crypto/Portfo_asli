@@ -23,6 +23,10 @@ class Trade {
   final String tradeTimeframe;
   final String marginMode;
 
+  final double liquidationPrice;
+  final double maintenanceMarginRatio;
+  final double budgetCost;
+
   final double marginAmount;
   final double leverageValue;
   final double volumeAmount;
@@ -93,6 +97,9 @@ class Trade {
     required this.tradeStatus,
     required this.tradeTimeframe,
     this.marginMode = 'isolated',
+    this.liquidationPrice = 0.0,
+    this.maintenanceMarginRatio = 0.0,
+    this.budgetCost = 0.0,
     this.marginAmount = 0.0,
     this.leverageValue = 0.0,
     this.volumeAmount = 0.0,
@@ -155,6 +162,9 @@ class Trade {
     TradeStatus? tradeStatus,
     String? tradeTimeframe,
     String? marginMode,
+    double? liquidationPrice,
+    double? maintenanceMarginRatio,
+    double? budgetCost,
     double? marginAmount,
     double? leverageValue,
     double? volumeAmount,
@@ -194,6 +204,9 @@ class Trade {
       tradeStatus: tradeStatus ?? this.tradeStatus,
       tradeTimeframe: tradeTimeframe ?? this.tradeTimeframe,
       marginMode: marginMode ?? this.marginMode,
+      liquidationPrice: liquidationPrice ?? this.liquidationPrice,
+      maintenanceMarginRatio: maintenanceMarginRatio ?? this.maintenanceMarginRatio,
+      budgetCost: budgetCost ?? this.budgetCost,
       marginAmount: marginAmount ?? this.marginAmount,
       leverageValue: leverageValue ?? this.leverageValue,
       volumeAmount: volumeAmount ?? this.volumeAmount,
@@ -249,6 +262,9 @@ class Trade {
       'trade_status': tradeStatus.name,
       'trade_timeframe': tradeTimeframe,
       'margin_mode': marginMode,
+      'liquidation_price': liquidationPrice,
+      'maintenance_margin_ratio': maintenanceMarginRatio,
+      'budget_cost': budgetCost,
       'margin_amount': marginAmount,
       'leverage_value': leverageValue,
       'volume_amount': volumeAmount,
@@ -304,6 +320,9 @@ class Trade {
       tradeTimeframe: map['trade_timeframe']?.toString() ?? '',
       marginMode:
           map['margin_mode']?.toString() == 'cross' ? 'cross' : 'isolated',
+      liquidationPrice: _toDouble(map['liquidation_price']),
+      maintenanceMarginRatio: _toDouble(map['maintenance_margin_ratio']),
+      budgetCost: _toDouble(map['budget_cost']),
       marginAmount: _toDouble(map['margin_amount']),
       leverageValue: _toDouble(map['leverage_value']),
       volumeAmount: _toDouble(map['volume_amount']),

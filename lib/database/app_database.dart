@@ -32,7 +32,7 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 18,
+      version: 20,
       onConfigure: (db) async {
         await db.execute(
           'PRAGMA foreign_keys = ON',
@@ -114,6 +114,9 @@ class AppDatabase {
         trade_status TEXT NOT NULL,
         trade_timeframe TEXT,
         margin_mode TEXT NOT NULL DEFAULT 'isolated',
+        liquidation_price REAL NOT NULL DEFAULT 0,
+        maintenance_margin_ratio REAL NOT NULL DEFAULT 0,
+        budget_cost REAL NOT NULL DEFAULT 0,
 
         dollar_rate REAL NOT NULL DEFAULT 0,
 
@@ -968,6 +971,28 @@ class AppDatabase {
         await db.execute(
           'ALTER TABLE trades ADD COLUMN dollar_rate REAL NOT NULL DEFAULT 0',
         );
+      }
+    }
+
+    // VERSION 19: LBank liquidation price and maintenance margin ratio.
+    if (oldVersion < 19) {
+      final columns = await db.rawQuery('PRAGMA table_info(trades)');
+      final names = columns.map((row) => row['name']?.toString()).whereType<String>().toSet();
+      if (!names.contains('liquidation_price')) {
+        await db.execute('ALTER TABLE trades ADD COLUMN liquidation_price REAL NOT NULL DEFAULT 0');
+      }
+      if (!names.contains('maintenance_margin_ratio')) {
+        await db.execute('ALTER TABLE trades ADD COLUMN maintenance_margin_ratio REAL NOT NULL DEFAULT 0');
+      }
+    }
+
+
+    // VERSION 20: trade budget cost.
+    if (oldVersion < 20) {
+      final columns = await db.rawQuery('PRAGMA table_info(trades)');
+      final names = columns.map((row) => row['name']?.toString()).whereType<String>().toSet();
+      if (!names.contains('budget_cost')) {
+        await db.execute('ALTER TABLE trades ADD COLUMN budget_cost REAL NOT NULL DEFAULT 0');
       }
     }
 

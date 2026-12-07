@@ -8,7 +8,16 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 class QuickWebsitesPage extends StatefulWidget {
   final bool embedded;
-  const QuickWebsitesPage({super.key, this.embedded = false});
+  final Widget? lbankContent;
+  final Widget? afterSitesContent;
+  final WebViewController? lbankController;
+  const QuickWebsitesPage({
+    super.key,
+    this.embedded = false,
+    this.lbankContent,
+    this.afterSitesContent,
+    this.lbankController,
+  });
   @override
   State<QuickWebsitesPage> createState() => _QuickWebsitesPageState();
 }
@@ -37,6 +46,7 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
         'url': 'https://faraz.io/dashboard?s=XAU_USD&i=3&a=draft&adj=0'
       },
       {'name': 'TradingView', 'url': 'https://www.tradingview.com/chart/'},
+      {'name': 'LBank Futures', 'url': 'lbank://futures'},
     ];
     var sites = defaults;
     if (raw != null) {
@@ -46,6 +56,14 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
                 {'name': e['name'].toString(), 'url': e['url'].toString()})
             .toList();
       } catch (_) {}
+    }
+    if (!sites.any((site) => site['url'] == 'lbank://futures')) {
+      final tradingViewIndex =
+          sites.indexWhere((site) => site['name'] == 'TradingView');
+      sites.insert(
+        tradingViewIndex < 0 ? sites.length : tradingViewIndex + 1,
+        {'name': 'LBank Futures', 'url': 'lbank://futures'},
+      );
     }
     if (!mounted) return;
     setState(() {
@@ -162,17 +180,25 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
   }
 
   Future<void> _openFullScreen(Map<String, String> site) async {
+    final isLBank = _key(site) == 'lbank://futures';
     await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => _FullScreenSite(
-                name: site['name'] ?? 'سایت', url: _key(site))));
+      context,
+      MaterialPageRoute(
+        builder: (_) => _FullScreenSite(
+          name: site['name'] ?? 'سایت',
+          url: _key(site),
+          content: isLBank ? widget.lbankContent : null,
+          lbankController: isLBank ? widget.lbankController : null,
+        ),
+      ),
+    );
   }
 
   Widget _siteCard(Map<String, String> site) {
     final key = _key(site);
+    final isLBank = key == 'lbank://futures';
     final visible = _visible.contains(key);
-    final controller = _controllerFor(site);
+    final controller = isLBank ? null : _controllerFor(site);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
@@ -183,16 +209,26 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
               Expanded(
                   child: Text(site['name'] ?? 'سایت',
                       style: const TextStyle(fontWeight: FontWeight.bold))),
+              if (isLBank)
+                IconButton(
+                  tooltip: 'تازه‌سازی LBank',
+                  onPressed: widget.lbankController == null
+                      ? null
+                      : () => widget.lbankController!.reload(),
+                  icon: const Icon(Icons.refresh),
+                ),
+              if (!isLBank) ...[
+                IconButton(
+                    tooltip: 'ویرایش سایت',
+                    onPressed: () => _showAddSiteDialog(existing: site),
+                    icon: const Icon(Icons.edit_outlined)),
+                IconButton(
+                    tooltip: 'حذف سایت',
+                    onPressed: () => _removeSite(site),
+                    icon: const Icon(Icons.delete_outline)),
+              ],
               IconButton(
-                  tooltip: 'ویرایش سایت',
-                  onPressed: () => _showAddSiteDialog(existing: site),
-                  icon: const Icon(Icons.edit_outlined)),
-              IconButton(
-                  tooltip: 'حذف سایت',
-                  onPressed: () => _removeSite(site),
-                  icon: const Icon(Icons.delete_outline)),
-              IconButton(
-                  tooltip: 'تمام‌صفحه',
+                  tooltip: 'نمایش تمام‌صفحه',
                   onPressed: () => _openFullScreen(site),
                   icon: const Icon(Icons.fullscreen)),
               Checkbox(
@@ -205,7 +241,7 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
                         _visible.remove(key);
                       }
                     });
-                    if (v == true) {
+                    if (v == true && controller != null) {
                       try {
                         await controller.loadRequest(Uri.parse(key));
                       } catch (_) {}
@@ -214,32 +250,40 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
             ])),
         if (visible) ...[
           const Divider(height: 1),
-          CheckboxListTile(
-            dense: true,
-            value: _locked.contains(key),
-            onChanged: (v) => setState(() {
-              if (v == true)
-                _locked.add(key);
-              else
-                _locked.remove(key);
-            }),
-            title: const Text('قفل اسکرول سایت'),
-            subtitle: const Text(
-                'فعال: اسکرول داخل سایت؛ غیرفعال: اسکرول صفحهٔ برنامه'),
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-          if (_loading.contains(key)) const LinearProgressIndicator(),
-          SizedBox(
-              height: 360,
-              child: WebViewWidget(
-                controller: controller,
-                gestureRecognizers: _locked.contains(key)
-                    ? <Factory<OneSequenceGestureRecognizer>>{
-                        Factory<EagerGestureRecognizer>(
-                            () => EagerGestureRecognizer())
-                      }
-                    : const <Factory<OneSequenceGestureRecognizer>>{},
-              )),
+          if (isLBank)
+            widget.lbankContent ??
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('بخش LBank Futures در این صفحه در دسترس نیست.'),
+                )
+          else ...[
+            CheckboxListTile(
+              dense: true,
+              value: _locked.contains(key),
+              onChanged: (v) => setState(() {
+                if (v == true)
+                  _locked.add(key);
+                else
+                  _locked.remove(key);
+              }),
+              title: const Text('قفل اسکرول سایت'),
+              subtitle: const Text(
+                  'فعال: اسکرول داخل سایت؛ غیرفعال: اسکرول صفحهٔ برنامه'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            if (_loading.contains(key)) const LinearProgressIndicator(),
+            SizedBox(
+                height: 360,
+                child: WebViewWidget(
+                  controller: controller!,
+                  gestureRecognizers: _locked.contains(key)
+                      ? <Factory<OneSequenceGestureRecognizer>>{
+                          Factory<EagerGestureRecognizer>(
+                              () => EagerGestureRecognizer())
+                        }
+                      : const <Factory<OneSequenceGestureRecognizer>>{},
+                )),
+          ],
         ],
       ]),
     );
@@ -257,23 +301,25 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
     // بنابراین نباید یک ListView عمودی دیگر با ارتفاع نامحدود بسازد؛
     // از Column استفاده می‌کنیم تا رندر این بخش و بخش‌های بعدی صفحه متوقف نشود.
     final children = <Widget>[
+      const Divider(height: 1, thickness: 1),
       Row(
-        children: [
-          const Expanded(
+        children: const [
+          Expanded(
             child: Text(
               'دسترسی به سایت',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-          ),
-          FilledButton.icon(
-            onPressed: _showAddSiteDialog,
-            icon: const Icon(Icons.add),
-            label: const Text('افزودن سایت'),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+      const Divider(height: 12, thickness: 1),
       ..._sites.map(_siteCard),
+      const Divider(height: 12, thickness: 1),
+      if (widget.afterSitesContent != null) ...[
+        const SizedBox(height: 8),
+        widget.afterSitesContent!,
+      ],
     ];
 
     if (widget.embedded) {
@@ -303,23 +349,50 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
 class _FullScreenSite extends StatefulWidget {
   final String name;
   final String url;
-  const _FullScreenSite({required this.name, required this.url});
+  final Widget? content;
+  final WebViewController? lbankController;
+  const _FullScreenSite({
+    required this.name,
+    required this.url,
+    this.content,
+    this.lbankController,
+  });
   @override
   State<_FullScreenSite> createState() => _FullScreenSiteState();
 }
 
 class _FullScreenSiteState extends State<_FullScreenSite> {
-  late final WebViewController _controller;
+  WebViewController? _controller;
+
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadRequest(Uri.parse(widget.url));
+    if (widget.content == null) {
+      _controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..loadRequest(Uri.parse(widget.url));
+    }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
-      body: WebViewWidget(controller: _controller));
+        appBar: AppBar(
+          title: Text(widget.name),
+          actions: [
+            if (widget.lbankController != null)
+              IconButton(
+                tooltip: 'تازه‌سازی LBank',
+                onPressed: () => widget.lbankController!.reload(),
+                icon: const Icon(Icons.refresh),
+              ),
+            IconButton(
+              tooltip: 'بازگشت به حالت عادی',
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.fullscreen_exit),
+            ),
+          ],
+        ),
+        body: widget.content ??
+            WebViewWidget(controller: _controller!),
+      );
 }
