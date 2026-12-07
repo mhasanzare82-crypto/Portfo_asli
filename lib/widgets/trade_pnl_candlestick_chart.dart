@@ -484,7 +484,8 @@ class _TradeCombinedChartPainter extends CustomPainter {
     double xFor(int timeMs) =>
         plotLeft +
         ((timeMs - startMs) / (safeEnd - startMs))
-            .clamp(0.0, 1.0) *
+                .clamp(0.0, 1.0)
+                .toDouble() *
             plotWidth;
 
     var priceValues = <double>[
