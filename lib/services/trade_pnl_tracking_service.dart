@@ -67,6 +67,10 @@ class TradePnlTrackingService {
       await FlutterForegroundTask.requestNotificationPermission();
     }
 
+    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    }
+
     await FlutterForegroundTask.startService(
       serviceId: 721,
       serviceTypes: const [ForegroundServiceTypes.specialUse],
