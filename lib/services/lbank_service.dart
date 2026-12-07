@@ -362,7 +362,7 @@ class LBankService {
         return map;
       }
 
-      final nested = _findSymbolAnywhere(
+      final nested = LBankService._findSymbolAnywhere(
         map,
         symbol,
       );
