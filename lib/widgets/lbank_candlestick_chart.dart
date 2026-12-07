@@ -1082,6 +1082,7 @@ class _LBankCandlePainter extends CustomPainter {
         color: color,
         strokeWidth: drawing.style.strokeWidth,
         levels: drawing.fibonacciLevels,
+        useLevelSnapshot: drawing.fibonacciProfileSlot != null,
         showLabels: drawing.style.showLabels,
       );
       if (drawing.id == selectedDrawingId) {
@@ -1216,6 +1217,7 @@ class _LBankCandlePainter extends CustomPainter {
     Color color = const Color(0xFFFFB74D),
     double strokeWidth = 1.8,
     List<double> levels = const [],
+    bool useLevelSnapshot = false,
     bool showLabels = true,
   }) {
     final paint = Paint()..color = color..strokeWidth = strokeWidth..style = PaintingStyle.stroke;
@@ -1237,7 +1239,7 @@ class _LBankCandlePainter extends CustomPainter {
       case LBankDrawingType.fibonacciTrendExtension:
         canvas.drawLine(a, b, paint);
         final top = math.min(a.dy, b.dy), bottom = math.max(a.dy, b.dy);
-        final activeLevels = levels.isNotEmpty
+        final activeLevels = useLevelSnapshot
             ? levels
             : (type == LBankDrawingType.fibonacciRetracement
                 ? fibRetracementLevels
