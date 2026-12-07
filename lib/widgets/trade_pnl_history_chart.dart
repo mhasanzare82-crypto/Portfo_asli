@@ -16,7 +16,8 @@ class TradePnlHistoryChart extends StatefulWidget {
   State<TradePnlHistoryChart> createState() => _TradePnlHistoryChartState();
 }
 
-class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
+class _TradePnlHistoryChartState extends State<TradePnlHistoryChart>
+    with WidgetsBindingObserver {
   List<TradePnlHistoryPoint> _points = const [];
   bool _loading = true;
   _PnlChartUnit _unit = _PnlChartUnit.usdt;
@@ -25,6 +26,7 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadHistory();
     _refreshTimer = Timer.periodic(
       const Duration(minutes: 1),
@@ -53,7 +55,13 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadHistory();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     super.dispose();
   }
@@ -96,6 +104,10 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
           (current, value) => math.min(current, value).toDouble(),
         );
     final finalValue = values.last;
+    final axisStart = widget.trade.entryTime;
+    final axisEnd = widget.trade.exitTime ?? DateTime.now();
+    final hasUnrecordedEntryGap = _points.first.recordedAt
+        .isAfter(widget.trade.entryTime.add(const Duration(minutes: 1)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -151,6 +163,8 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
             painter: _PnlLinePainter(
               values: values,
               timestamps: _points.map((point) => point.recordedAt).toList(),
+              axisStart: axisStart,
+              axisEnd: axisEnd,
               textColor: colors.onSurfaceVariant,
               gridColor: colors.outlineVariant,
               zeroColor: colors.outline,
@@ -160,12 +174,21 @@ class _TradePnlHistoryChartState extends State<TradePnlHistoryChart> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(_timeLabel(_points.first.recordedAt),
+            Text(_timeLabel(axisStart),
                 style: Theme.of(context).textTheme.labelSmall),
-            Text(_timeLabel(_points.last.recordedAt),
+            Text(_timeLabel(axisEnd),
                 style: Theme.of(context).textTheme.labelSmall),
           ],
         ),
+        if (hasUnrecordedEntryGap)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(
+              'داده‌های پیش از شروع پایش در دسترس نیستند؛ نمودار از اولین نمونه ثبت‌شده ادامه پیدا می‌کند.',
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+          ),
       ],
     );
   }
@@ -213,6 +236,8 @@ class _PnlLinePainter extends CustomPainter {
   _PnlLinePainter({
     required this.values,
     required this.timestamps,
+    required this.axisStart,
+    required this.axisEnd,
     required this.textColor,
     required this.gridColor,
     required this.zeroColor,
@@ -220,6 +245,8 @@ class _PnlLinePainter extends CustomPainter {
 
   final List<double> values;
   final List<DateTime> timestamps;
+  final DateTime axisStart;
+  final DateTime axisEnd;
   final Color textColor;
   final Color gridColor;
   final Color zeroColor;
@@ -248,14 +275,12 @@ class _PnlLinePainter extends CustomPainter {
       maxValue += padding;
     }
 
-    final firstTimestamp = timestamps.first;
-    final totalDuration =
-        timestamps.last.difference(firstTimestamp).inMilliseconds;
+    final totalDuration = axisEnd.difference(axisStart).inMilliseconds;
     double xAt(int index) {
-      if (values.length == 1 || totalDuration <= 0) return chart.center.dx;
-      final elapsed =
-          timestamps[index].difference(firstTimestamp).inMilliseconds;
-      return chart.left + chart.width * elapsed / totalDuration;
+      if (totalDuration <= 0) return chart.center.dx;
+      final elapsed = timestamps[index].difference(axisStart).inMilliseconds;
+      final fraction = (elapsed / totalDuration).clamp(0.0, 1.0).toDouble();
+      return chart.left + chart.width * fraction;
     }
     double yAt(double value) =>
         chart.bottom - ((value - minValue) / (maxValue - minValue)) * chart.height;
@@ -317,6 +342,8 @@ class _PnlLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _PnlLinePainter oldDelegate) =>
       oldDelegate.values != values ||
       oldDelegate.timestamps != timestamps ||
+      oldDelegate.axisStart != axisStart ||
+      oldDelegate.axisEnd != axisEnd ||
       oldDelegate.textColor != textColor ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.zeroColor != zeroColor;
