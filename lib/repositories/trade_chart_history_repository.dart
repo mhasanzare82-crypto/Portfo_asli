@@ -26,6 +26,7 @@ class TradeChartHistoryRepository {
       final points = jsonDecode(row['pnl_points_json']?.toString() ?? '[]');
       return {
         'asset_symbol': row['asset_symbol']?.toString() ?? '',
+        'trade_signature': row['trade_signature']?.toString() ?? '',
         'candle_interval': row['candle_interval']?.toString() ?? '1m',
         'candles': candles is List ? candles : <dynamic>[],
         'pnl_points': points is List ? points : <dynamic>[],
@@ -38,6 +39,7 @@ class TradeChartHistoryRepository {
   Future<void> saveHistory({
     required String tradeId,
     required String assetSymbol,
+    required String tradeSignature,
     required String candleInterval,
     required List<Map<String, Object?>> candles,
     required List<Map<String, Object?>> pnlPoints,
@@ -48,6 +50,7 @@ class TradeChartHistoryRepository {
       {
         'trade_id': tradeId,
         'asset_symbol': assetSymbol,
+        'trade_signature': tradeSignature,
         'candle_interval': candleInterval,
         'candles_json': jsonEncode(candles),
         'pnl_points_json': jsonEncode(pnlPoints),
