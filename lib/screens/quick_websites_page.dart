@@ -301,25 +301,23 @@ class _QuickWebsitesPageState extends State<QuickWebsitesPage> {
     // بنابراین نباید یک ListView عمودی دیگر با ارتفاع نامحدود بسازد؛
     // از Column استفاده می‌کنیم تا رندر این بخش و بخش‌های بعدی صفحه متوقف نشود.
     final children = <Widget>[
+      const Divider(height: 1, thickness: 1),
       Row(
-        children: [
-          const Expanded(
+        children: const [
+          Expanded(
             child: Text(
               'دسترسی به سایت',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-          ),
-          FilledButton.icon(
-            onPressed: _showAddSiteDialog,
-            icon: const Icon(Icons.add),
-            label: const Text('افزودن سایت'),
           ),
         ],
       ),
-      const SizedBox(height: 8),
+      const Divider(height: 12, thickness: 1),
       ..._sites.map(_siteCard),
+      const Divider(height: 12, thickness: 1),
       if (widget.afterSitesContent != null) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         widget.afterSitesContent!,
       ],
     ];
