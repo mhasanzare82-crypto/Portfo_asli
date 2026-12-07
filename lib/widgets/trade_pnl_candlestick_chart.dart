@@ -61,6 +61,7 @@ class _TradePnlCandlestickChartState
       _error = null;
     });
     try {
+      _interval = '1m';
       final cached = await _historyRepository.getHistory(_trade.tradeId);
       final candles = <LBankKline>[];
       final points = <_PnlPoint>[];
