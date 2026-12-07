@@ -28,6 +28,7 @@ import '../repositories/custom_field_repository.dart';
 import '../repositories/experience_repository.dart';
 import '../repositories/pre_trade_repository.dart';
 import '../repositories/trade_repository.dart';
+import '../widgets/trade_pnl_candlestick_chart.dart';
 import '../repositories/trade_note_repository.dart';
 import '../repositories/note_subject_repository.dart';
 import 'color_settings_page.dart';
@@ -3691,6 +3692,15 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                       )
                     : CustomScrollView(
                         slivers: [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                              child: TradePnlCandlestickChart(
+                                key: ValueKey('trade-pnl-chart-${_trade.tradeId}'),
+                                trade: _trade,
+                              ),
+                            ),
+                          ),
                           SliverList(
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
