@@ -459,13 +459,21 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       final deltaTime = currentPoint.timeMs - origin.timeMs;
       final deltaPrice = currentPoint.price - origin.price;
       final original = _drawingOriginalAnchors;
+      final selectedDrawing = _drawings[selectedIndex];
+      final isPositionDrawing =
+          selectedDrawing.type == LBankDrawingType.longPosition ||
+          selectedDrawing.type == LBankDrawingType.shortPosition;
       final updatedAnchors = List<LBankChartPoint>.generate(original.length, (index) {
         if (_drawingDragMode == _DrawingDragMode.anchor &&
             index != _drawingAnchorIndex) {
           return original[index];
         }
         return LBankChartPoint(
-          timeMs: original[index].timeMs + deltaTime,
+          // Position handles represent horizontal price levels. Dragging one
+          // changes its price only; moving the whole drawing shifts time too.
+          timeMs: _drawingDragMode == _DrawingDragMode.anchor && isPositionDrawing
+              ? original[index].timeMs
+              : original[index].timeMs + deltaTime,
           price: original[index].price + deltaPrice,
         );
       }, growable: false);
