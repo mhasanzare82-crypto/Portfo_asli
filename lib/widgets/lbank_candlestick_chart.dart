@@ -23,7 +23,7 @@ class LBankCandlestickChart extends StatefulWidget {
       _LBankCandlestickChartState();
 }
 
-enum _DrawingDragMode { none, move, firstAnchor, lastAnchor }
+enum _DrawingDragMode { none, move, anchor }
 
 class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   static const List<String> _intervals = [
@@ -66,6 +66,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   _DrawingDragMode _drawingDragMode = _DrawingDragMode.none;
   LBankChartPoint? _drawingDragOrigin;
   List<LBankChartPoint> _drawingOriginalAnchors = const [];
+  int _drawingAnchorIndex = -1;
 
   void _onDrawingToolbarTap() {
     _toolTapCount++;
@@ -410,9 +411,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
         final selected = _drawings[selectedIndex];
         final endpoint = _selectedEndpointAt(point, selected, _chartSize);
         if (endpoint != null) {
-          _drawingDragMode = endpoint == 0
-              ? _DrawingDragMode.firstAnchor
-              : _DrawingDragMode.lastAnchor;
+          _drawingDragMode = _DrawingDragMode.anchor;
+          _drawingAnchorIndex = endpoint;
           _drawingOriginalAnchors = List<LBankChartPoint>.from(selected.anchors);
           _drawingDragOrigin = _screenToMarketPoint(point, _chartSize);
           return;
@@ -460,10 +460,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       final deltaPrice = currentPoint.price - origin.price;
       final original = _drawingOriginalAnchors;
       final updatedAnchors = List<LBankChartPoint>.generate(original.length, (index) {
-        if (_drawingDragMode == _DrawingDragMode.firstAnchor && index != 0) {
-          return original[index];
-        }
-        if (_drawingDragMode == _DrawingDragMode.lastAnchor && index != original.length - 1) {
+        if (_drawingDragMode == _DrawingDragMode.anchor &&
+            index != _drawingAnchorIndex) {
           return original[index];
         }
         return LBankChartPoint(
@@ -501,11 +499,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     LBankChartDrawing drawing,
     Size size,
   ) {
-    if (drawing.anchors.length < 2) return null;
     final points = _drawingScreenPoints(drawing, size);
-    if (points.length < 2) return null;
-    if ((position - points.first).distance <= 20) return 0;
-    if ((position - points.last).distance <= 20) return points.length - 1;
+    for (var index = 0; index < points.length; index++) {
+      if ((position - points[index]).distance <= 20) return index;
+    }
     return null;
   }
 
@@ -544,10 +541,26 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final selectedLevels = _activeTool == LBankDrawingType.fibonacciRetracement
         ? _fibRetracementLevels
         : _fibExtensionLevels;
+    final isLongShort = _activeTool == LBankDrawingType.longPosition ||
+        _activeTool == LBankDrawingType.shortPosition;
+    final isLong = _activeTool == LBankDrawingType.longPosition;
+    final anchors = isLongShort
+        ? <LBankChartPoint>[
+            start,
+            LBankChartPoint(
+              timeMs: start.timeMs,
+              price: start.price * (isLong ? 0.995 : 1.005),
+            ),
+            LBankChartPoint(
+              timeMs: start.timeMs,
+              price: start.price * (isLong ? 1.01 : 0.99),
+            ),
+          ]
+        : <LBankChartPoint>[start, end];
     final drawing = LBankChartDrawing(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       type: _activeTool!,
-      anchors: [start, end],
+      anchors: anchors,
       fibonacciProfileSlot: isFibonacci ? _selectedFibProfile : null,
       fibonacciLevels: isFibonacci ? List<double>.from(selectedLevels) : const [],
     );
@@ -612,7 +625,22 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     }
     for (final drawing in _drawings.reversed) {
       if (!drawing.visible || drawing.anchors.length < 2) continue;
-      final a = project(drawing.anchors.first), b = project(drawing.anchors.last);
+      final points = drawing.anchors.map(project).toList(growable: false);
+      if (drawing.type == LBankDrawingType.longPosition ||
+          drawing.type == LBankDrawingType.shortPosition) {
+        if (points.length < 3) continue;
+        final top = points.map((p) => p.dy).reduce(math.min);
+        final bottom = points.map((p) => p.dy).reduce(math.max);
+        final left = points.first.dx - 18;
+        final right = points.first.dx + 126;
+        if (position.dx >= left && position.dx <= right &&
+            position.dy >= top - 18 && position.dy <= bottom + 18) {
+          return drawing.id;
+        }
+        if (points.any((p) => (position - p).distance < 20)) return drawing.id;
+        continue;
+      }
+      final a = points.first, b = points.last;
       final rect = Rect.fromPoints(a, b).inflate(16);
       if (rect.contains(position) ||
           (position - a).distance < 18 || (position - b).distance < 18) {
@@ -1175,14 +1203,30 @@ class _LBankCandlePainter extends CustomPainter {
         return Offset(x, yFor(point.price));
       }
       final a = screen(drawing.anchors.first);
-      final b = screen(drawing.anchors.last);
+      final b = screen(drawing.anchors[1]);
+      final extra = drawing.anchors.length > 2
+          ? screen(drawing.anchors[2])
+          : null;
       final color = Color(drawing.style.colorValue);
+      final isPosition = drawing.type == LBankDrawingType.longPosition ||
+          drawing.type == LBankDrawingType.shortPosition;
+      final riskPercent = isPosition && drawing.anchors.first.price != 0
+          ? (drawing.anchors[1].price - drawing.anchors.first.price).abs() /
+              drawing.anchors.first.price.abs() * 100
+          : null;
+      final rewardPercent = isPosition && drawing.anchors.first.price != 0
+          ? (drawing.anchors[2].price - drawing.anchors.first.price).abs() /
+              drawing.anchors.first.price.abs() * 100
+          : null;
       _paintDrawing(
         canvas,
         size,
         drawing.type,
         a,
         b,
+        thirdAnchor: extra,
+        positionRiskPercent: riskPercent,
+        positionRewardPercent: rewardPercent,
         color: color,
         strokeWidth: drawing.style.strokeWidth,
         levels: drawing.fibonacciLevels,
@@ -1193,6 +1237,7 @@ class _LBankCandlePainter extends CustomPainter {
         final handle = Paint()..color = textColor..style = PaintingStyle.fill;
         canvas.drawCircle(a, 5, handle);
         canvas.drawCircle(b, 5, handle);
+        if (extra != null) canvas.drawCircle(extra, 5, handle);
       }
     }
     if (draftStart != null && draftEnd != null && activeTool != null) {
@@ -1318,6 +1363,9 @@ class _LBankCandlePainter extends CustomPainter {
     LBankDrawingType type,
     Offset a,
     Offset b, {
+    Offset? thirdAnchor,
+    double? positionRiskPercent,
+    double? positionRewardPercent,
     Color color = const Color(0xFFFFB74D),
     double strokeWidth = 1.8,
     List<double> levels = const [],
@@ -1335,6 +1383,76 @@ class _LBankCandlePainter extends CustomPainter {
         break;
       case LBankDrawingType.longPosition:
       case LBankDrawingType.shortPosition:
+        if (thirdAnchor == null) break;
+        final isLong = type == LBankDrawingType.longPosition;
+        final entry = a;
+        final stop = b;
+        final target = thirdAnchor;
+        final plotRight = size.width - 68;
+        final left = math.max(5.0, entry.dx);
+        final right = math.max(left + 24, math.min(plotRight, entry.dx + 110));
+        final riskTop = math.min(entry.dy, stop.dy);
+        final riskBottom = math.max(entry.dy, stop.dy);
+        final rewardTop = math.min(entry.dy, target.dy);
+        final rewardBottom = math.max(entry.dy, target.dy);
+        final profitFill = Paint()
+          ..color = const Color(0xFF16A36A).withValues(alpha: 0.20)
+          ..style = PaintingStyle.fill;
+        final lossFill = Paint()
+          ..color = const Color(0xFFE05260).withValues(alpha: 0.20)
+          ..style = PaintingStyle.fill;
+        final borderPaint = Paint()
+          ..color = color
+          ..strokeWidth = strokeWidth
+          ..style = PaintingStyle.stroke;
+        canvas.drawRect(
+          Rect.fromLTRB(left, rewardTop, right, math.max(rewardTop + 1, rewardBottom)),
+          profitFill,
+        );
+        canvas.drawRect(
+          Rect.fromLTRB(left, riskTop, right, math.max(riskTop + 1, riskBottom)),
+          lossFill,
+        );
+        canvas.drawLine(Offset(left, entry.dy), Offset(right, entry.dy), borderPaint);
+        canvas.drawLine(Offset(left, stop.dy), Offset(right, stop.dy), borderPaint);
+        canvas.drawLine(Offset(left, target.dy), Offset(right, target.dy), borderPaint);
+        canvas.drawLine(
+          Offset(left, math.min(stop.dy, target.dy)),
+          Offset(left, math.max(stop.dy, target.dy)),
+          borderPaint,
+        );
+        final riskPct = positionRiskPercent ?? 0.5;
+        final rewardPct = positionRewardPercent ?? 1.0;
+        final rr = riskPct <= 0 ? 0.0 : rewardPct / riskPct;
+        _drawText(
+          canvas,
+          isLong ? 'LONG' : 'SHORT',
+          Offset(left + 3, math.max(2, math.min(entry.dy, target.dy) - 25)),
+          const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+          maxWidth: math.max(1, right - left - 6),
+        );
+        _drawText(
+          canvas,
+          'TP +${rewardPct.toStringAsFixed(2)}%',
+          Offset(left + 3, (rewardTop + rewardBottom) / 2 - 5),
+          const TextStyle(color: Color(0xFF8FE0B5), fontSize: 8, fontWeight: FontWeight.w600),
+          maxWidth: math.max(1, right - left - 6),
+        );
+        _drawText(
+          canvas,
+          'SL -${riskPct.toStringAsFixed(2)}%',
+          Offset(left + 3, (riskTop + riskBottom) / 2 - 5),
+          const TextStyle(color: Color(0xFFFFA0A8), fontSize: 8, fontWeight: FontWeight.w600),
+          maxWidth: math.max(1, right - left - 6),
+        );
+        _drawText(
+          canvas,
+          'R/R 1:${rr.toStringAsFixed(2)}',
+          Offset(left + 3, math.min(size.height - 12, math.max(2, math.max(riskBottom, rewardBottom) + 3))),
+          const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w600),
+          maxWidth: math.max(1, right - left - 6),
+        );
+        break;
       case LBankDrawingType.datePriceRange:
       case LBankDrawingType.fibonacciChannel:
         canvas.drawRect(Rect.fromPoints(a, b), paint);
