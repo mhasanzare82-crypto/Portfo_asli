@@ -47,6 +47,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   int _panOffset = 0;
   int _scaleStartCount = 70;
   Offset? _crosshair;
+  bool _crosshairEnabled = true;
+  bool _priceAxisDragging = false;
+  double _priceScale = 1.0;
+  double _priceOffset = 0.0;
   bool _rulerEnabled = false;
   Offset? _rulerStart;
   Offset? _rulerEnd;
@@ -474,6 +478,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       _interval = value;
       _visibleCount = 70;
       _panOffset = 0;
+      _priceScale = 1.0;
+      _priceOffset = 0.0;
       _crosshair = null;
     });
     await _load();
@@ -481,6 +487,12 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    // Dragging the right price scale changes the vertical price zoom.
+    if (_activeTool == null && !_rulerEnabled && details.pointerCount == 1 &&
+        _chartSize != Size.zero && details.localFocalPoint.dx >= _chartSize.width - 66) {
+      _priceAxisDragging = true;
+      return;
+    }
     // Triangle is tap-sequenced (three independent taps), not a drag gesture.
     if (_activeTool == LBankDrawingType.triangle ||
         _activeTool == LBankDrawingType.text ||
@@ -530,11 +542,19 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
       }
     }
     _scaleStartCount = _visibleCount;
-    _crosshair = details.localFocalPoint;
+    _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_candles.isEmpty) return;
+    if (_priceAxisDragging && details.pointerCount == 1) {
+      final candleHeight = math.max(1.0, (_chartSize.height - 28) * 0.77);
+      setState(() {
+        _priceScale = (_priceScale * math.exp(-details.focalPointDelta.dy / candleHeight * 2))
+            .clamp(0.25, 8.0).toDouble();
+      });
+      return;
+    }
     if (_activeTool == LBankDrawingType.triangle ||
         _activeTool == LBankDrawingType.text ||
         _activeTool == LBankDrawingType.fibonacciChannel) return;
@@ -589,7 +609,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             .clamp(25, 180)
             .toInt();
       } else {
-        final shift = (-details.focalPointDelta.dx /
+        final shift = (details.focalPointDelta.dx /
                 math.max(1, _chartWidth) *
                 _visibleCount)
             .round();
@@ -597,7 +617,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             .clamp(0, math.max(0, _candles.length - 25))
             .toInt();
       }
-      _crosshair = details.localFocalPoint;
+      _crosshair = _crosshairEnabled ? details.localFocalPoint : null;
     });
   }
 
@@ -628,6 +648,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final padding = (high - low) * 0.08;
     low -= padding;
     high += padding;
+    final center = (high + low) / 2;
+    final scaledHalfRange = (high - low) / (2 * _priceScale);
+    low = center - scaledHalfRange + _priceOffset;
+    high = center + scaledHalfRange + _priceOffset;
     final slot = plotWidth / (visible.length + 20);
     return drawing.anchors.map((point) {
       final index = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= point.timeMs);
@@ -796,6 +820,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final padding = (maxPrice - minPrice) * 0.08;
     minPrice -= padding;
     maxPrice += padding;
+    final center = (maxPrice + minPrice) / 2;
+    final scaledHalfRange = (maxPrice - minPrice) / (2 * _priceScale);
+    minPrice = center - scaledHalfRange + _priceOffset;
+    maxPrice = center + scaledHalfRange + _priceOffset;
     final price = maxPrice - (point.dy - topPad) / candleHeight * (maxPrice - minPrice);
     final slot = plotWidth / (visible.length + 20);
     final index = ((point.dx - leftPad) / slot)
@@ -823,6 +851,10 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     final padding = (high - low) * 0.08;
     low -= padding;
     high += padding;
+    final center = (high + low) / 2;
+    final scaledHalfRange = (high - low) / (2 * _priceScale);
+    low = center - scaledHalfRange + _priceOffset;
+    high = center + scaledHalfRange + _priceOffset;
     final slot = plotWidth / (visible.length + 20);
     Offset project(LBankChartPoint p) {
       final idx = visible.indexWhere((c) => c.time.millisecondsSinceEpoch >= p.timeMs);
@@ -973,6 +1005,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
     setState(() {
       _visibleCount = 70;
       _panOffset = 0;
+      _priceScale = 1.0;
+      _priceOffset = 0.0;
       _crosshair = null;
       _rulerStart = null;
       _rulerEnd = null;
@@ -998,6 +1032,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           onScaleStart: _onScaleStart,
           onScaleUpdate: _onScaleUpdate,
           onScaleEnd: (_) {
+            _priceAxisDragging = false;
             if (_activeTool != null &&
                 _activeTool != LBankDrawingType.triangle) {
               _finishDrawing(constraints.biggest);
@@ -1027,7 +1062,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               final hit = _drawingAt(details.localPosition, constraints.biggest);
               setState(() {
                 _selectedDrawingId = hit;
-                _crosshair = details.localPosition;
+                _crosshair = _crosshairEnabled ? details.localPosition : null;
               });
             }
           },
@@ -1038,6 +1073,9 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               visibleCount: _visibleCount,
               panOffset: _panOffset,
               crosshair: _crosshair,
+              crosshairEnabled: _crosshairEnabled,
+              priceScale: _priceScale,
+              priceOffset: _priceOffset,
               rulerStart: _rulerStart,
               rulerEnd: _rulerEnd,
               drawings: _drawings,
@@ -1193,7 +1231,19 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                     icon: const Icon(Icons.straighten, size: 18),
                   ),
                   IconButton(
-                    tooltip: 'بازنشانی بزرگ‌نمایی',
+                    tooltip: _crosshairEnabled ? 'خاموش‌کردن Crosshair' : 'روشن‌کردن Crosshair',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _crosshairEnabled = !_crosshairEnabled;
+                      if (!_crosshairEnabled) _crosshair = null;
+                    }),
+                    style: IconButton.styleFrom(
+                      foregroundColor: _crosshairEnabled ? theme.colorScheme.primary : null,
+                    ),
+                    icon: const Icon(Icons.my_location, size: 17),
+                  ),
+                  IconButton(
+                    tooltip: 'بازنشانی بزرگ‌نمایی و محور قیمت',
                     visualDensity: VisualDensity.compact,
                     onPressed: _resetView,
                     icon: const Icon(Icons.fit_screen, size: 17),
@@ -1287,7 +1337,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
               ),
             const SizedBox(height: 3),
             Text(
-              'منبع داده: API عمومی LBank  •  برای جابه‌جایی و زوم، نمودار را لمس و حرکت بده.',
+              'منبع داده: API عمومی LBank  •  حرکت افقی: جابه‌جایی نمودار؛ زوم زمانی: دو انگشت؛ زوم قیمت: کشیدن محور سمت راست.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 9,
@@ -1307,6 +1357,9 @@ class _LBankCandlePainter extends CustomPainter {
     required this.visibleCount,
     required this.panOffset,
     required this.crosshair,
+    required this.crosshairEnabled,
+    required this.priceScale,
+    required this.priceOffset,
     required this.rulerStart,
     required this.rulerEnd,
     required this.drawings,
@@ -1326,6 +1379,9 @@ class _LBankCandlePainter extends CustomPainter {
   final int visibleCount;
   final int panOffset;
   final Offset? crosshair;
+  final bool crosshairEnabled;
+  final double priceScale;
+  final double priceOffset;
   final Offset? rulerStart;
   final Offset? rulerEnd;
   final List<LBankChartDrawing> drawings;
@@ -1372,6 +1428,10 @@ class _LBankCandlePainter extends CustomPainter {
     final padding = (maxPrice - minPrice) * 0.08;
     minPrice -= padding;
     maxPrice += padding;
+    final priceCenter = (maxPrice + minPrice) / 2;
+    final scaledHalfRange = (maxPrice - minPrice) / (2 * priceScale);
+    minPrice = priceCenter - scaledHalfRange + priceOffset;
+    maxPrice = priceCenter + scaledHalfRange + priceOffset;
     final priceRange = maxPrice - minPrice;
     final maxVolume = visible.map((c) => c.volume).reduce(math.max);
     // Keep twenty candle slots empty on the right so drawings can extend
@@ -1468,7 +1528,7 @@ class _LBankCandlePainter extends CustomPainter {
       maxWidth: plotWidth / 2,
     );
 
-    if (crosshair != null &&
+    if (crosshairEnabled && crosshair != null &&
         crosshair!.dx >= leftPad &&
         crosshair!.dx <= leftPad + plotWidth &&
         crosshair!.dy >= topPad &&
@@ -1500,6 +1560,13 @@ class _LBankCandlePainter extends CustomPainter {
         maxWidth: labelWidth,
       );
       final info = 'O ${_formatPrice(selected.open)}  H ${_formatPrice(selected.high)}  L ${_formatPrice(selected.low)}  C ${_formatPrice(selected.close)}';
+      _drawText(
+        canvas,
+        _formatTime(selected.time),
+        Offset(math.max(leftPad, math.min(leftPad + plotWidth - 105, crosshair!.dx - 52)), size.height - bottomPad + 4),
+        textStyle.copyWith(fontWeight: FontWeight.bold),
+        maxWidth: 105,
+      );
       _drawText(
         canvas,
         info,
