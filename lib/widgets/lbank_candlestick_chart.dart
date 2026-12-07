@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/lbank_kline_service.dart';
 import '../models/lbank_chart_drawing.dart';
+import '../models/lbank_fibonacci_profile.dart';
 import '../services/lbank_chart_drawing_store.dart';
+import '../services/lbank_fibonacci_profile_store.dart';
 
 class LBankCandlestickChart extends StatefulWidget {
   const LBankCandlestickChart({
@@ -35,6 +37,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
 
   final LBankKlineService _service = LBankKlineService();
   final LBankChartDrawingStore _drawingStore = LBankChartDrawingStore();
+  final LBankFibonacciProfileStore _fibonacciProfileStore = LBankFibonacciProfileStore();
   StreamSubscription<List<LBankKline>>? _subscription;
   List<LBankKline> _candles = const [];
   String _interval = '1m';
@@ -57,6 +60,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   int _toolTapCount = 0;
   List<double> _fibRetracementLevels = const [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   List<double> _fibExtensionLevels = const [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
+  List<LBankFibonacciProfile> _fibProfiles = LBankFibonacciProfilesCodec.defaults();
+  int _selectedFibProfile = 1;
 
   void _onDrawingToolbarTap() {
     _toolTapCount++;
@@ -102,59 +107,182 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   Future<void> _openFibonacciSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+    final profiles = await _fibonacciProfileStore.load();
     if (!mounted) return;
-    final retracementKey = 'lbank_fib_levels_retracement_v1';
-    final extensionKey = 'lbank_fib_levels_extension_v1';
-    final defaults = <String, String>{
-      retracementKey: '0,0.236,0.382,0.5,0.618,0.786,1',
-      extensionKey: '0,0.618,1,1.272,1.618,2,2.618,3.618,4.236',
-    };
-    final retracement = TextEditingController(text: prefs.getString(retracementKey) ?? defaults[retracementKey]!);
-    final extension = TextEditingController(text: prefs.getString(extensionKey) ?? defaults[extensionKey]!);
+    var selectedSlot = _selectedFibProfile;
+    LBankFibonacciProfile selected() =>
+        profiles.firstWhere((profile) => profile.slot == selectedSlot);
+    final retracement = TextEditingController(
+      text: selected().retracement.map((level) => level.value).join(', '),
+    );
+    final extension = TextEditingController(
+      text: selected().extension.map((level) => level.value).join(', '),
+    );
+    Set<double> retracementEnabled = selected()
+        .retracement.where((level) => level.enabled).map((level) => level.value).toSet();
+    Set<double> extensionEnabled = selected()
+        .extension.where((level) => level.enabled).map((level) => level.value).toSet();
+
+    List<double>? parseLevels(String value) {
+      final parts = value.split(',');
+      if (parts.isEmpty) return null;
+      final parsed = <double>[];
+      for (final part in parts) {
+        final number = double.tryParse(part.trim());
+        if (number == null || !number.isFinite || parsed.contains(number)) return null;
+        parsed.add(number);
+      }
+      return parsed;
+    }
+
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تنظیمات سطوح فیبوناچی'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('اصلاحی (Retracement) — مقادیر را با کاما جدا کن'),
-              TextField(controller: retracement, maxLines: 2, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true)),
-              const SizedBox(height: 16),
-              const Text('گسترشی (Trend-Based Extension) — مقادیر را با کاما جدا کن'),
-              TextField(controller: extension, maxLines: 2, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true)),
-            ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تنظیمات فیبوناچی'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('پروفایل ذخیره‌سازی'),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<int>(
+                    value: selectedSlot,
+                    decoration: const InputDecoration(labelText: 'شماره پروفایل'),
+                    items: List.generate(
+                      5,
+                      (index) => DropdownMenuItem(
+                        value: index + 1,
+                        child: Text('پروفایل ${index + 1}'),
+                      ),
+                    ),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      selectedSlot = value;
+                      final profile = selected();
+                      retracement.text = profile.retracement.map((level) => level.value).join(', ');
+                      extension.text = profile.extension.map((level) => level.value).join(', ');
+                      retracementEnabled = profile.retracement
+                          .where((level) => level.enabled).map((level) => level.value).toSet();
+                      extensionEnabled = profile.extension
+                          .where((level) => level.enabled).map((level) => level.value).toSet();
+                      setDialogState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  const Text('سطوح فیبوناچی اصلاحی (Retracement)'),
+                  TextField(
+                    controller: retracement,
+                    maxLines: 2,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    decoration: const InputDecoration(
+                      hintText: 'مثلاً 0, 0.236, 0.382, 0.5, 0.618, 1',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('فعال‌سازی سطوح اصلاحی'),
+                  Wrap(
+                    spacing: 4,
+                    children: selected().retracement.map((level) => FilterChip(
+                      label: Text(level.value.toString()),
+                      selected: retracementEnabled.contains(level.value),
+                      onSelected: (enabled) => setDialogState(() {
+                        if (enabled) {
+                          retracementEnabled.add(level.value);
+                        } else {
+                          retracementEnabled.remove(level.value);
+                        }
+                      }),
+                    )).toList(),
+                  ),
+                  const Divider(height: 24),
+                  const Text('سطوح فیبوناچی گسترشی (Trend-Based Extension)'),
+                  TextField(
+                    controller: extension,
+                    maxLines: 2,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    decoration: const InputDecoration(
+                      hintText: 'مثلاً 0, 0.618, 1, 1.272, 1.618, 2',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('فعال‌سازی سطوح گسترشی'),
+                  Wrap(
+                    spacing: 4,
+                    children: selected().extension.map((level) => FilterChip(
+                      label: Text(level.value.toString()),
+                      selected: extensionEnabled.contains(level.value),
+                      onSelected: (enabled) => setDialogState(() {
+                        if (enabled) {
+                          extensionEnabled.add(level.value);
+                        } else {
+                          extensionEnabled.remove(level.value);
+                        }
+                      }),
+                    )).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'هر پروفایل تنظیمات مستقل دارد. سطوح خاموش‌شده ذخیره می‌شوند و هر زمان می‌توانی دوباره فعالشان کنی.',
+                    style: Theme.of(dialogContext).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final retracementValues = parseLevels(retracement.text);
+                final extensionValues = parseLevels(extension.text);
+                if (retracementValues == null || extensionValues == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('سطوح باید اعداد معتبر و غیرتکراری باشند و با کاما جدا شوند.')),
+                  );
+                  return;
+                }
+                final updated = LBankFibonacciProfile(
+                  slot: selectedSlot,
+                  retracement: retracementValues.map((value) =>
+                    LBankFibonacciLevel(
+                      value: value,
+                      enabled: retracementEnabled.contains(value) ||
+                          !selected().retracement.any((old) => old.value == value),
+                    )).toList(growable: false),
+                  extension: extensionValues.map((value) =>
+                    LBankFibonacciLevel(
+                      value: value,
+                      enabled: extensionEnabled.contains(value) ||
+                          !selected().extension.any((old) => old.value == value),
+                    )).toList(growable: false),
+                );
+                final updatedProfiles = profiles
+                    .where((profile) => profile.slot != selectedSlot)
+                    .toList()
+                  ..add(updated);
+                await _fibonacciProfileStore.save(updatedProfiles);
+                if (!mounted) return;
+                setState(() {
+                  _fibProfiles = updatedProfiles..sort((a, b) => a.slot.compareTo(b.slot));
+                  _selectedFibProfile = selectedSlot;
+                  _fibRetracementLevels = updated.retracement
+                      .where((level) => level.enabled).map((level) => level.value).toList();
+                  _fibExtensionLevels = updated.extension
+                      .where((level) => level.enabled).map((level) => level.value).toList();
+                });
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: const Text('ذخیره پروفایل'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
-          FilledButton(
-            onPressed: () async {
-              bool valid(String value) {
-                final parts = value.split(',');
-                return parts.isNotEmpty && parts.every((part) => double.tryParse(part.trim()) != null);
-              }
-              if (!valid(retracement.text) || !valid(extension.text)) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مقادیر نامعتبر است؛ اعداد را با کاما جدا کن.')));
-                return;
-              }
-              final retracementLevels = retracement.text.split(',').map((part) => double.parse(part.trim())).toList();
-              final extensionLevels = extension.text.split(',').map((part) => double.parse(part.trim())).toList();
-              await prefs.setString(retracementKey, retracement.text);
-              await prefs.setString(extensionKey, extension.text);
-              if (!mounted) return;
-              setState(() {
-                _fibRetracementLevels = retracementLevels;
-                _fibExtensionLevels = extensionLevels;
-              });
-              if (dialogContext.mounted) Navigator.pop(dialogContext);
-            },
-            child: const Text('ذخیره سطوح'),
-          ),
-        ],
       ),
     );
     retracement.dispose();
@@ -183,17 +311,15 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   }
 
   Future<void> _loadFibonacciLevels() async {
-    final prefs = await SharedPreferences.getInstance();
+    final profiles = await _fibonacciProfileStore.load();
     if (!mounted) return;
-    List<double> parse(String? raw, List<double> fallback) {
-      if (raw == null || raw.trim().isEmpty) return fallback;
-      final values = raw.split(',').map((part) => double.tryParse(part.trim())).toList();
-      if (values.isEmpty || values.any((value) => value == null || !value.isFinite)) return fallback;
-      return values.cast<double>();
-    }
+    final profile = profiles.firstWhere((item) => item.slot == _selectedFibProfile);
     setState(() {
-      _fibRetracementLevels = parse(prefs.getString('lbank_fib_levels_retracement_v1'), _fibRetracementLevels);
-      _fibExtensionLevels = parse(prefs.getString('lbank_fib_levels_extension_v1'), _fibExtensionLevels);
+      _fibProfiles = profiles;
+      _fibRetracementLevels = profile.retracement
+          .where((level) => level.enabled).map((level) => level.value).toList();
+      _fibExtensionLevels = profile.extension
+          .where((level) => level.enabled).map((level) => level.value).toList();
     });
   }
 
