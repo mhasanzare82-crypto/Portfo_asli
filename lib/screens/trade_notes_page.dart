@@ -47,6 +47,7 @@ class NewTradePage extends StatefulWidget {
   State<NewTradePage> createState() => _NewTradePageState();
 }
 
+// Temporary validation branch: exercise the updated trading-cabin release build.
 class _NewTradePageState extends State<NewTradePage> {
   final _formKey = GlobalKey<FormState>();
 
