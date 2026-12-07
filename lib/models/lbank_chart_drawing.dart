@@ -98,6 +98,8 @@ class LBankChartDrawing {
     required this.anchors,
     this.style = const LBankDrawingStyle(),
     this.text = '',
+    this.fibonacciProfileSlot,
+    this.fibonacciLevels = const [],
     this.visible = true,
     this.locked = false,
   });
@@ -107,6 +109,8 @@ class LBankChartDrawing {
   final List<LBankChartPoint> anchors;
   final LBankDrawingStyle style;
   final String text;
+  final int? fibonacciProfileSlot;
+  final List<double> fibonacciLevels;
   final bool visible;
   final bool locked;
 
@@ -114,6 +118,8 @@ class LBankChartDrawing {
     List<LBankChartPoint>? anchors,
     LBankDrawingStyle? style,
     String? text,
+    int? fibonacciProfileSlot,
+    List<double>? fibonacciLevels,
     bool? visible,
     bool? locked,
   }) =>
@@ -123,6 +129,8 @@ class LBankChartDrawing {
         anchors: anchors ?? this.anchors,
         style: style ?? this.style,
         text: text ?? this.text,
+        fibonacciProfileSlot: fibonacciProfileSlot ?? this.fibonacciProfileSlot,
+        fibonacciLevels: fibonacciLevels ?? this.fibonacciLevels,
         visible: visible ?? this.visible,
         locked: locked ?? this.locked,
       );
@@ -133,6 +141,8 @@ class LBankChartDrawing {
         'anchors': anchors.map((point) => point.toJson()).toList(),
         'style': style.toJson(),
         'text': text,
+        'fibonacciProfileSlot': fibonacciProfileSlot,
+        'fibonacciLevels': fibonacciLevels,
         'visible': visible,
         'locked': locked,
       };
@@ -159,6 +169,10 @@ class LBankChartDrawing {
           .toList(growable: false),
       style: LBankDrawingStyle.fromJson(rawStyle),
       text: json['text'] as String? ?? '',
+      fibonacciProfileSlot: (json['fibonacciProfileSlot'] as num?)?.toInt(),
+      fibonacciLevels: (json['fibonacciLevels'] as List?)
+              ?.whereType<num>().map((value) => value.toDouble()).toList(growable: false) ??
+          const [],
       visible: json['visible'] != false,
       locked: json['locked'] == true,
     );
