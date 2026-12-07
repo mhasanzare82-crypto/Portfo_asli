@@ -62,6 +62,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
   Timer? _textTapTimer;
   int _textTapCount = 0;
   String _pendingText = 'متن';
+  // Text labels are stored in market coordinates and remain editable after reload.
   List<double> _fibRetracementLevels = const [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   List<double> _fibExtensionLevels = const [0, 0.618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
   List<LBankFibonacciProfile> _fibProfiles = LBankFibonacciProfilesCodec.defaults();
