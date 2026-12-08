@@ -10,6 +10,7 @@ import '../../trade_tools/pnl.dart';
 import '../../../database/app_database.dart';
 import '../../../models/trade.dart';
 import '../../../services/lbank_service.dart';
+import '../../alerts/price_alerts.dart';
 
 class TradePnlTrackingService {
   TradePnlTrackingService._();
@@ -54,7 +55,14 @@ class TradePnlTrackingService {
       whereArgs: const ['open'],
       limit: 1,
     );
-    if (openTrades.isEmpty) {
+    final activeAlerts = await db.query(
+      'price_alerts',
+      columns: const ['id'],
+      where: 'is_active = ?',
+      whereArgs: const [1],
+      limit: 1,
+    );
+    if (openTrades.isEmpty && activeAlerts.isEmpty) {
       if (await FlutterForegroundTask.isRunningService) {
         await FlutterForegroundTask.stopService();
       }
@@ -123,13 +131,25 @@ class TradePnlTaskHandler extends TaskHandler {
       }
 
       final trades = rows.map((row) => Trade.fromMap(row)).toList();
-      final symbols = trades
-          .map((trade) => trade.assetSymbol.trim().toUpperCase())
-          .where((symbol) => symbol.isNotEmpty)
-          .toSet();
+      final alertRows = await db.query(
+        'price_alerts',
+        where: 'is_active = ?',
+        whereArgs: const [1],
+      );
+      final alerts = alertRows.map(PriceAlert.fromMap).toList();
+      final symbols = <String>{
+        ...trades.map((trade) => trade.assetSymbol.trim().toUpperCase()),
+        ...alerts.map((alert) => alert.symbol.trim().toUpperCase()),
+      }..removeWhere((symbol) => symbol.isEmpty);
+      if (symbols.isEmpty) {
+        await FlutterForegroundTask.stopService();
+        return;
+      }
+
       final prices = await LBankService.fetchPricesForSymbols(symbols);
       final recordedAt = DateTime.now().toUtc().toIso8601String();
       var savedCount = 0;
+      var checkedAlertCount = 0;
 
       for (final trade in trades) {
         final price = prices[trade.assetSymbol.trim().toUpperCase()];
@@ -144,10 +164,20 @@ class TradePnlTaskHandler extends TaskHandler {
         savedCount++;
       }
 
+      for (final symbol in symbols) {
+        final price = prices[symbol];
+        if (price == null || price <= 0) continue;
+        await PriceAlertService.instance.checkPrice(
+          symbol: symbol,
+          currentPrice: price,
+        );
+        checkedAlertCount++;
+      }
+
       await FlutterForegroundTask.updateService(
-        notificationTitle: 'پایش معاملات فعال است',
+        notificationTitle: 'پایش معاملات و هشدارها فعال است',
         notificationText:
-            'ثبت یک‌دقیقه‌ای فعال • ${trades.length} معامله • ${savedCount} نمونه اخیر',
+            'بررسی یک‌دقیقه‌ای • ${trades.length} معامله • ${alerts.length} هشدار • ${savedCount} نمونه ثبت‌شده',
       );
     } catch (error, stackTrace) {
       debugPrint('Trade PnL background tracking failed: $error');
