@@ -18,7 +18,7 @@ class PriceAlertsPage extends StatefulWidget {
 }
 
 class _PriceAlertsPageState extends State<PriceAlertsPage> {
-  final PriceAlertRepository _repository = PriceAlertRepository.instance;
+  final PriceAlertService _alertService = PriceAlertService.instance;
 
   final List<PriceAlert> _alerts = [];
 
@@ -38,7 +38,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
     }
 
     try {
-      final alerts = await _repository.getAllAlerts();
+      final alerts = await _alertService.getAllAlerts();
       try {
         await BackgroundServices.synchronize();
       } catch (_) {
@@ -96,7 +96,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
     }
 
     try {
-      await _repository.insertAlert(
+      await _alertService.insertAlert(
         result,
       );
 
@@ -128,7 +128,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
 
     try {
       for (final alert in result) {
-        await _repository.insertAlert(
+        await _alertService.insertAlert(
           alert,
         );
       }
@@ -173,7 +173,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
     }
 
     try {
-      await _repository.updateAlert(
+      await _alertService.updateAlert(
         result,
       );
 
@@ -202,7 +202,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
       return;
     }
 
-    final group = await _repository.getAlertsByGroupId(
+    final group = await _alertService.getAlertsByGroupId(
       groupId,
     );
 
@@ -233,7 +233,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
         );
 
         if (!exists) {
-          await _repository.deleteAlert(
+          await _alertService.deleteAlert(
             oldAlert.id,
           );
         }
@@ -245,11 +245,11 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
         );
 
         if (existed) {
-          await _repository.updateAlert(
+          await _alertService.updateAlert(
             item,
           );
         } else {
-          await _repository.insertAlert(
+          await _alertService.insertAlert(
             item,
           );
         }
@@ -275,7 +275,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
     PriceAlert alert,
   ) async {
     try {
-      await _repository.setActive(
+      await _alertService.setActive(
         alert.id,
         !alert.isActive,
       );
@@ -294,7 +294,7 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
     PriceAlert alert,
   ) async {
     try {
-      await _repository.resetAlert(
+      await _alertService.resetAlert(
         alert.id,
       );
 
@@ -364,11 +364,11 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
 
     try {
       if (isGroup) {
-        await _repository.deleteGroup(
+        await _alertService.deleteGroup(
           alert.multiStageGroupId!,
         );
       } else {
-        await _repository.deleteAlert(
+        await _alertService.deleteAlert(
           alert.id,
         );
       }
