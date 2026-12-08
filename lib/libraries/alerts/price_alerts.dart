@@ -1,5 +1,5 @@
-/// Public entry point for the price-alert domain and background services.
+/// Public entry point for price alerts, notifications, and alert persistence.
 export '../../models/price_alert.dart';
-export '../../repositories/price_alert_repository.dart';
-export '../../services/notification_service.dart';
-export '../../services/price_alert_service.dart';
+export 'src/price_alert_repository.dart';
+export 'src/notification_service.dart';
+export 'src/price_alert_service.dart';
