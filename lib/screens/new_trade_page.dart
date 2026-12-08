@@ -17,7 +17,7 @@ import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../notes_appearance_settings.dart';
+import '../libraries/settings/settings.dart';
 import 'notes_appearance_settings_page.dart';
 
 /// A note is an ordered sequence of text, image and audio blocks.
