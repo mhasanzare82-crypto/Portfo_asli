@@ -2791,84 +2791,39 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
 
     try {
       final exitTime = DateTime.now();
-
-      final finalPnl = PnlCalculator.netPnl(
-        closedTrade,
-        exitPrice,
-      );
-
-      final finalRoiPercent = closedTrade.marginAmount > 0
-          ? (finalPnl / closedTrade.marginAmount) * 100
-          : 0.0;
-
-      final finalRoiDollar = finalPnl;
-
-      final finalRiskReward = _calculateLiveRiskReward(
-        exitPrice,
-      );
-
-      final currentDrawdownPercent = _calculateCurrentDrawdownPercent(
-        exitPrice,
-      );
-
-      final maxDrawdownPercent =
-          currentDrawdownPercent > _trade.maxDrawdownPricePercent
-              ? currentDrawdownPercent
-              : _trade.maxDrawdownPricePercent;
-
-      final maxDrawdownDollar =
-          closedTrade.volumeAmount * maxDrawdownPercent / 100;
-
-      final maxDrawdownMarginPercent = closedTrade.marginAmount > 0
-          ? (maxDrawdownDollar / closedTrade.marginAmount) * 100
-          : 0.0;
-
-      final durationSeconds = _calculateDurationSeconds(
-        exitTime,
-      );
-
-      final updatedTrade = closedTrade.copyWith(
-        tradeStatus: TradeStatus.closed,
+      final plan = TradeClosePlan.create(
+        trade: _trade,
         exitPrice: exitPrice,
         exitTime: exitTime,
-        finalPnl: finalPnl,
-        finalRoiPercent: finalRoiPercent,
-        finalRoiDollar: finalRoiDollar,
-        finalRiskReward: finalRiskReward,
-        maxDrawdownPricePercent: maxDrawdownPercent,
-        maxDrawdownDollar: maxDrawdownDollar,
-        maxDrawdownMarginPercent: maxDrawdownMarginPercent,
-        durationSeconds: durationSeconds,
+        closePercent: closePercent,
+        finalRiskReward: _calculateLiveRiskReward(exitPrice),
+        currentDrawdownPercent: _calculateCurrentDrawdownPercent(exitPrice),
       );
+      final updatedTrade = plan.closedTrade;
+      final finalPnl = plan.finalPnl;
 
-      if (isPartialClose) {
-        final remainingTrade = _trade.copyWith(
-          volumeAmount: (_trade.volumeAmount - closedVolume)
-              .clamp(0.0, double.infinity)
-              .toDouble(),
-          marginAmount: (_trade.marginAmount - closedMargin)
-              .clamp(0.0, double.infinity)
-              .toDouble(),
-          tradeFee: _trade.tradeFee * (1 - closeRatio),
-        );
+      if (plan.isPartialClose) {
+        final remainingTrade = plan.remainingTrade!;
         await _tradeRepository.createTrade(updatedTrade);
         await TradePnlHistoryRepository.instance.splitForPartialClose(
           sourceTradeId: _trade.tradeId,
           closedTrade: updatedTrade,
-          closeRatio: closeRatio,
+          closeRatio: plan.closeRatio,
         );
         await _tradeRepository.updateTrade(remainingTrade);
-        if (mounted)
+        if (mounted) {
           setState(() {
             _trade = remainingTrade;
           });
+        }
       } else {
         await _tradeRepository.updateTrade(updatedTrade);
         final updated = await _tradeRepository.getTrade(_trade.tradeId);
-        if (updated != null && mounted)
+        if (updated != null && mounted) {
           setState(() {
             _trade = updated;
           });
+        }
       }
 
       widget.onChanged();
