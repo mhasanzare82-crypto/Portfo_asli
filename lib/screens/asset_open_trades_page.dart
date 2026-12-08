@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../models/ticker.dart';
-import '../models/trade.dart';
+import '../libraries/market_data/market_data.dart';
 import '../libraries/trades/trade_records.dart';
-import '../services/lbank_service.dart';
 import '../widgets/trade_card.dart';
 import 'color_settings_page.dart';
 import 'trade_notes_page.dart' as new_trade;
