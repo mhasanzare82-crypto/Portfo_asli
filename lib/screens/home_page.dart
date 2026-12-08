@@ -421,9 +421,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // =========================================================
 
   Future<void> _loadTrades() async {
-    final openTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = await _tradeService.getOpenTrades();
 
-    final closedTrades = await _tradeRepository.getClosedTrades();
+    final closedTrades = await _tradeService.getClosedTrades();
 
     final accountSummary = await _accountRepository.getAccountSummary();
 
@@ -501,9 +501,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() => _loadingPnlRange = true);
     try {
       final results = await Future.wait([
-        _tradeRepository.getOpenTradesInRange(
+        _tradeService.getOpenTradesInRange(
             start: range.start, end: range.end),
-        _tradeRepository.getClosedTradesInRange(
+        _tradeService.getClosedTradesInRange(
             start: range.start, end: range.end),
       ]);
       if (!mounted) return;
