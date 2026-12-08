@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../libraries/accounts/accounts.dart';
 import '../libraries/assets/assets.dart';
 import 'color_settings_page.dart';
-import '../utils/number_formatter.dart' as numbers;
+import '../libraries/core/formatting.dart' as numbers;
 
 class AssetManagementPage extends StatefulWidget {
   const AssetManagementPage({
