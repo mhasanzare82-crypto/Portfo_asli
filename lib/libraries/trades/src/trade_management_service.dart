@@ -34,6 +34,9 @@ class TradeManagementService {
 
   Future<List<Trade>> getClosedTrades() => _repository.getClosedTrades();
 
+  Future<List<Trade>> getTradesByAsset(String assetSymbol) =>
+      _repository.getTradesByAsset(assetSymbol);
+
   /// Applies a precomputed close plan through the atomic close transaction.
   Future<void> closeTrade({
     required String sourceTradeId,
