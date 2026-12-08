@@ -19,6 +19,7 @@ class AccountRepository {
 
   Future<Map<String, dynamic>> getAccountSummary() async {
     final db = await _getDb();
+    final authoritativeInitialBalance = await _database.getInitialBalance();
 
     try {
       final result = await db.query(
@@ -28,7 +29,7 @@ class AccountRepository {
 
       if (result.isEmpty) {
         return {
-          'initial_balance': 0.0,
+          'initial_balance': authoritativeInitialBalance,
           'daily_target_amount': 0.0,
           'weekly_target_amount': 0.0,
           'monthly_target_amount': 0.0,
@@ -38,9 +39,7 @@ class AccountRepository {
       final row = result.first;
 
       return {
-        'initial_balance': _toDouble(
-          row['initial_balance'],
-        ),
+        'initial_balance': authoritativeInitialBalance,
         'daily_target_amount': _toDouble(
           row['daily_target_amount'],
         ),
@@ -71,6 +70,7 @@ class AccountRepository {
     required double weeklyTargetAmount,
     required double monthlyTargetAmount,
   }) async {
+    await _database.setInitialBalance(initialBalance);
     final db = await _getDb();
 
     final existing = await db.query(
@@ -100,6 +100,32 @@ class AccountRepository {
         ],
       );
     }
+  }
+
+  // ============================================================
+  // Synchronize legacy account_info balance with settings.
+  // ============================================================
+
+  Future<void> synchronizeInitialCapital(double value) async {
+    final db = await _getDb();
+    final existing = await db.query('account_info', limit: 1);
+
+    if (existing.isEmpty) {
+      await db.insert('account_info', {
+        'initial_balance': value,
+        'daily_target_amount': 0.0,
+        'weekly_target_amount': 0.0,
+        'monthly_target_amount': 0.0,
+      });
+      return;
+    }
+
+    await db.update(
+      'account_info',
+      {'initial_balance': value},
+      where: 'id = ?',
+      whereArgs: [existing.first['id']],
+    );
   }
 
   // ============================================================
