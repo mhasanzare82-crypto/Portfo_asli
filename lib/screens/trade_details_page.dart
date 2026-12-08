@@ -21,6 +21,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../calculators/pnl_calculator.dart';
 import '../repositories/trade_pnl_history_repository.dart';
 import '../widgets/trade_pnl_history_chart.dart';
+import '../widgets/trade_price_history_chart.dart';
 import '../database/app_database.dart';
 import '../models/custom_field.dart';
 import '../models/experience.dart';
@@ -3791,6 +3792,10 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                                         Padding(
                                           padding: const EdgeInsets.only(bottom: 16),
                                           child: TradePnlHistoryChart(trade: _trade),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 16),
+                                          child: TradePriceHistoryChart(trade: _trade),
                                         ),
                                         _buildPreTradeSection(),
                                         _buildCustomFieldsSection(),
