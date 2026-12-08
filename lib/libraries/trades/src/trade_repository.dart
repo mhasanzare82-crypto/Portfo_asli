@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../database/app_database.dart';
 import '../../../models/trade.dart';
 import 'trade_pnl_history_repository.dart';
-import '../../../services/trade_pnl_tracking_service.dart';
+import 'trade_pnl_tracking_service.dart';
 
 class TradeRepository {
   TradeRepository({
