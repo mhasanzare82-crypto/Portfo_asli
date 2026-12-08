@@ -16,27 +16,34 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
-import '../models/ticker.dart';
+
 import '../utils/number_formatter.dart' as numbers;
-import '../models/custom_field.dart';
-import '../models/price_alert.dart';
-import '../models/trade.dart';
-import '../repositories/asset_repository.dart';
-import '../repositories/custom_field_repository.dart';
-import '../repositories/pre_trade_repository.dart';
-import '../repositories/price_alert_repository.dart';
-import '../repositories/trade_repository.dart';
-import '../services/lbank_service.dart';
-import '../services/lbank_futures_symbols_service.dart';
+
+
+
+
+
+
+
+
+
+
+import '../libraries/market_data/market_data.dart';
+import '../libraries/trades/trade_records.dart';
+import '../libraries/notes/trade_notes.dart';
+import '../libraries/pre_trade/pre_trade.dart';
+import '../libraries/assets/assets.dart';
+import '../libraries/alerts/price_alerts.dart';
+import '../libraries/charts/lbank.dart';
 import 'color_settings_page.dart';
-import '../repositories/trade_note_repository.dart';
-import '../repositories/note_subject_repository.dart';
-import '../repositories/note_tag_repository.dart';
+
+
+
 import 'new_trade_note_page.dart';
 import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
 import 'lbank_futures_chart_page.dart';
-import '../widgets/lbank_candlestick_chart.dart';
+
 import '../widgets/lbank_positions_panel.dart';
 
 class NewTradePage extends StatefulWidget {
@@ -51,7 +58,7 @@ class NewTradePage extends StatefulWidget {
 class _NewTradePageState extends State<NewTradePage> {
   final _formKey = GlobalKey<FormState>();
 
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
   final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
   final AssetRepository _assetRepository = AssetRepository();
@@ -1385,7 +1392,7 @@ class _NewTradePageState extends State<NewTradePage> {
         exitTime: exitTime,
       );
 
-      await _tradeRepository.createTrade(trade);
+      await _tradeService.createTrade(trade);
       await _assetRepository.saveSymbolIfAbsent(symbol);
       if (!_savedAssetSymbols.contains(symbol)) {
         _savedAssetSymbols = [..._savedAssetSymbols, symbol]..sort();
