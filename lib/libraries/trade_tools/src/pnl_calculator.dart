@@ -1,4 +1,4 @@
-import '../../models/trade.dart';
+import '../../../models/trade.dart';
 
 class PnlCalculator {
   static double grossPnl(
