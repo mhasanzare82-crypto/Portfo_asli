@@ -240,11 +240,11 @@ class _TradePriceLinePainter extends CustomPainter {
     );
 
     final values = points.map((point) => point.marketPrice).toList();
-    final rawMin = values.reduce(math.min);
-    final rawMax = values.reduce(math.max);
+    final rawMin = values.reduce((a, b) => a < b ? a : b);
+    final rawMax = values.reduce((a, b) => a > b ? a : b);
     final spread = rawMax - rawMin;
     final padding = spread.abs() < 0.0000001
-        ? math.max(rawMax.abs() * 0.002, 0.000001)
+        ? math.max(rawMax.abs() * 0.002, 0.000001).toDouble()
         : spread * 0.12;
     final minValue = rawMin - padding;
     final maxValue = rawMax + padding;
