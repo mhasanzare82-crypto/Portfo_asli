@@ -10,16 +10,16 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:flutter/material.dart';
 
-import '../calculators/pnl_calculator.dart';
-import '../database/app_database.dart';
-import '../models/ticker.dart';
-import '../models/trade.dart';
-import '../repositories/account_repository.dart';
-import '../repositories/price_alert_repository.dart';
-import '../repositories/trade_repository.dart';
-import '../services/lbank_service.dart';
-import '../services/notification_service.dart';
-import '../widgets/trade_card.dart';
+import '../libraries/trade_tools/pnl.dart';
+import '../libraries/storage/storage.dart';
+import '../libraries/market_data/lbank.dart';
+import '../libraries/trades/trade_records.dart';
+import '../libraries/accounts/accounts.dart';
+import '../libraries/alerts/price_alerts.dart';
+// Trade persistence is provided by the trades library.
+// LBank market data is provided by the market_data library.
+// Notifications are provided by the alerts library.
+import '../libraries/trades/trade_widgets.dart';
 import 'asset_management_page.dart';
 import 'analysis_page.dart';
 import 'custom_fields_page.dart';
@@ -34,7 +34,7 @@ import 'trade_details_page.dart';
 import 'new_trade_page.dart' as trade_notes;
 import 'number_display_settings_page.dart';
 import 'package:lbank_gold/pages/import_export_page.dart';
-import '../utils/number_formatter.dart' as numbers;
+import '../libraries/core/formatting.dart' as numbers;
 
 class HomePage extends StatefulWidget {
   const HomePage({
