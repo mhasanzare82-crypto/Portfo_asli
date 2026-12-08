@@ -35,6 +35,7 @@ import '../libraries/pre_trade/pre_trade.dart';
 import '../libraries/assets/assets.dart';
 import '../libraries/alerts/price_alerts.dart';
 import '../libraries/charts/lbank.dart';
+import '../libraries/risk/risk_margin.dart';
 import 'color_settings_page.dart';
 
 
@@ -763,9 +764,10 @@ class _NewTradePageState extends State<NewTradePage> {
     final enteredVolume = _toDouble(_volumeController.text);
     final double volume = _useManualVolumeFromLBank && enteredVolume > 0
         ? enteredVolume
-        : margin > 0 && leverage > 0
-            ? margin * leverage
-            : 0.0;
+        : RiskMarginCalculator.calculateNotionalVolume(
+            margin: margin,
+            leverage: leverage,
+          );
 
     final formattedVolume = _formatNumber(volume);
 
@@ -783,20 +785,28 @@ class _NewTradePageState extends State<NewTradePage> {
     double rewardDistance = 0;
 
     if (entry != null && stop != null) {
-      riskDistance = (entry - stop).abs();
+      riskDistance = RiskMarginCalculator.calculatePriceDistance(entry, stop);
     }
 
     if (entry != null && target != null) {
-      rewardDistance = (target - entry).abs();
+      rewardDistance = RiskMarginCalculator.calculatePriceDistance(target, entry);
     }
 
     double riskValue = 0;
     double rewardValue = 0;
 
     if (entry != null && entry > 0) {
-      riskValue = volume * (riskDistance / entry);
+      riskValue = RiskMarginCalculator.calculateExposureValue(
+        volume: volume,
+        entryPrice: entry,
+        priceDistance: riskDistance,
+      );
 
-      rewardValue = volume * (rewardDistance / entry);
+      rewardValue = RiskMarginCalculator.calculateExposureValue(
+        volume: volume,
+        entryPrice: entry,
+        priceDistance: rewardDistance,
+      );
     }
 
     final fee = volume * feePercent / 100;
@@ -830,7 +840,10 @@ class _NewTradePageState extends State<NewTradePage> {
     if (margin > 0) {
       riskDollar = riskValue;
 
-      riskPercent = (riskDollar / margin) * 100;
+      riskPercent = RiskMarginCalculator.calculateRiskPercent(
+        riskValue: riskDollar,
+        margin: margin,
+      );
     }
 
     double liveRr = 0;
@@ -864,14 +877,17 @@ class _NewTradePageState extends State<NewTradePage> {
     double liquidationPrice = 0;
 
     if (leverage > 0) {
-      liquidationDistance = 100 / leverage;
+      liquidationDistance =
+          RiskMarginCalculator.calculateLiquidationDistancePercent(
+        leverage: leverage,
+      );
 
       if (entry != null && entry > 0) {
-        if (_direction == TradeDirection.long) {
-          liquidationPrice = entry * (1 - liquidationDistance / 100);
-        } else {
-          liquidationPrice = entry * (1 + liquidationDistance / 100);
-        }
+        liquidationPrice = RiskMarginCalculator.estimateLiquidationPrice(
+          entryPrice: entry,
+          leverage: leverage,
+          isLong: _direction == TradeDirection.long,
+        );
       }
     }
 
@@ -964,15 +980,12 @@ class _NewTradePageState extends State<NewTradePage> {
       return;
     }
 
-    final riskDistance = (entry - stop).abs();
-
-    double target;
-
-    if (_direction == TradeDirection.long) {
-      target = entry + (riskDistance * rr);
-    } else {
-      target = entry - (riskDistance * rr);
-    }
+    final target = RiskMarginCalculator.calculateRiskRewardTarget(
+      entryPrice: entry,
+      stopPrice: stop,
+      riskReward: rr,
+      isLong: _direction == TradeDirection.long,
+    );
 
     _targetPreciseValue = target;
     _targetController.text = _formatAssetPrice(target);
