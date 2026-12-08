@@ -12,7 +12,7 @@ import '../libraries/trades/trade_records.dart';
 
 import 'color_settings_page.dart';
 import 'trade_history_page.dart';
-import '../utils/number_formatter.dart' as numbers;
+import '../libraries/core/formatting.dart' as numbers;
 
 class ReportsPage extends StatefulWidget {
   const ReportsPage({
