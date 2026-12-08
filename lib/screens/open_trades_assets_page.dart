@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/ticker.dart';
 import '../models/trade.dart';
-import '../repositories/trade_repository.dart';
+import '../libraries/trades/trade_records.dart';
 import '../services/lbank_service.dart';
 import 'color_settings_page.dart';
 import 'trade_details_page.dart';
@@ -19,7 +19,7 @@ class OpenTradesAssetsPage extends StatefulWidget {
 }
 
 class _OpenTradesAssetsPageState extends State<OpenTradesAssetsPage> {
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
 
   List<Trade> _openTrades = [];
 
@@ -36,7 +36,7 @@ class _OpenTradesAssetsPageState extends State<OpenTradesAssetsPage> {
   }
 
   Future<void> _loadOpenTrades() async {
-    final trades = await _tradeRepository.getOpenTrades();
+    final trades = await _tradeService.getOpenTrades();
 
     if (!mounted) return;
 
