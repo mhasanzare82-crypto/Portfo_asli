@@ -112,7 +112,7 @@ class TradeDetailsPage extends StatefulWidget {
 }
 
 class _TradeDetailsPageState extends State<TradeDetailsPage> {
-  final TradeManagementService _tradeService = TradeManagementService();
+  final TradeManagementService _tradeService = TradeManagementService.instance;
   final ExperienceRepository _experienceRepository = ExperienceRepository();
   final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
