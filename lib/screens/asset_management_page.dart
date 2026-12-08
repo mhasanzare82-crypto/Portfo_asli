@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../models/asset.dart';
-import '../repositories/account_repository.dart';
-import '../repositories/asset_repository.dart';
+import '../libraries/accounts/accounts.dart';
+import '../libraries/assets/assets.dart';
 import 'color_settings_page.dart';
 import '../utils/number_formatter.dart' as numbers;
 
