@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../libraries/alerts/price_alerts.dart';
-import '../libraries/background/background_services.dart';
+import '../libraries/background/background.dart';
 // Alert persistence is provided by the alerts library.
 // Notifications are provided by the alerts library.
 import 'color_settings_page.dart';
