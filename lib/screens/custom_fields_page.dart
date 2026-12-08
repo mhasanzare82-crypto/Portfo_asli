@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../models/custom_field.dart';
-import '../repositories/custom_field_repository.dart';
+import '../libraries/notes/trade_notes.dart';
+
 import 'color_settings_page.dart';
 import 'quick_websites_page.dart';
 
