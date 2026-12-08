@@ -130,7 +130,6 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
   List<Map<String, dynamic>> _tradeNotes = [];
 
   late Trade _trade;
-  double? _chartLivePrice;
 
   bool _saving = false;
   bool _loadingCustomFields = true;
@@ -1774,8 +1773,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       return _trade.exitPrice!;
     }
 
-    final chartPrice = _chartLivePrice;
-    return chartPrice != null && chartPrice > 0 ? chartPrice : widget.livePrice;
+    return widget.livePrice;
   }
 
   double get _pnl {
@@ -3778,10 +3776,6 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                               child: TradePnlCandlestickChart(
                                 key: ValueKey('trade-pnl-chart-${_trade.tradeId}'),
                                 trade: _trade,
-                                onLivePriceChanged: (price) {
-                                  if (!mounted || _chartLivePrice == price) return;
-                                  setState(() => _chartLivePrice = price);
-                                },
                               ),
                             ),
                           ),
