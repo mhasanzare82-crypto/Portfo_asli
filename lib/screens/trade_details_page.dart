@@ -18,21 +18,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
-import '../calculators/pnl_calculator.dart';
-import '../repositories/trade_pnl_history_repository.dart';
-import '../widgets/trade_pnl_history_chart.dart';
-import '../widgets/trade_price_history_chart.dart';
-import '../database/app_database.dart';
-import '../models/custom_field.dart';
-import '../models/experience.dart';
-import '../models/trade.dart';
-import '../utils/number_formatter.dart' as numbers;
-import '../repositories/custom_field_repository.dart';
-import '../repositories/experience_repository.dart';
-import '../repositories/pre_trade_repository.dart';
-import '../repositories/trade_repository.dart';
-import '../repositories/trade_note_repository.dart';
-import '../repositories/note_subject_repository.dart';
+import '../libraries/trade_tools/pnl.dart';
+import '../libraries/trades/trade_records.dart';
+import '../libraries/charts/trade_history.dart';
+// Price-history chart is exported by the charts library.
+import '../libraries/storage/storage.dart';
+import '../libraries/notes/trade_notes.dart';
+import '../libraries/accounts/accounts.dart';
+import '../libraries/trades/trade_records.dart';
+import '../libraries/core/formatting.dart' as numbers;
+// Custom fields are provided by the trade_notes library.
+// Experience persistence is provided by the accounts library.
+import '../libraries/pre_trade/pre_trade.dart';
+// Trade persistence is provided by the trades library.
+// Trade notes are provided by the trade_notes library.
+// Note subjects are provided by the trade_notes library.
 import 'color_settings_page.dart';
 import 'image_annotation_page.dart';
 
