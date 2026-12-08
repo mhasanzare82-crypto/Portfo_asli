@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 
 import '../libraries/storage/storage.dart';
+import '../libraries/media/image_tools.dart';
 
 class CustomImageGalleryPage extends StatefulWidget {
   const CustomImageGalleryPage({super.key});
@@ -576,18 +577,11 @@ class _GalleryImageViewerState extends State<_GalleryImageViewer> {
       image.dispose();
       if (byteData == null) throw Exception('تبدیل تصویر انجام نشد.');
 
-      final appDir = await getApplicationDocumentsDirectory();
-      final outputDir = Directory(p.join(
-        appDir.path,
-        'custom_gallery',
-        widget.topicId.toString(),
-      ));
-      await outputDir.create(recursive: true);
-      final outputPath = p.join(
-        outputDir.path,
-        'edited_${DateTime.now().microsecondsSinceEpoch}.png',
+      final outputPath = await ImageFileStorageService.saveImageBytes(
+        byteData.buffer.asUint8List(),
+        directory: 'custom_gallery/${widget.topicId}',
+        prefix: 'edited',
       );
-      await File(outputPath).writeAsBytes(byteData.buffer.asUint8List());
 
       final db = await AppDatabase.instance.database;
       await db.insert('custom_gallery_images', {
