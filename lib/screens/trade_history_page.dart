@@ -17,7 +17,7 @@ class TradeHistoryPage extends StatefulWidget {
 }
 
 class _TradeHistoryPageState extends State<TradeHistoryPage> {
-  final TradeManagementService _tradeService = TradeManagementService();
+  final TradeManagementService _tradeService = TradeManagementService.instance;
 
   List<Trade> _trades = [];
   bool _loading = true;
