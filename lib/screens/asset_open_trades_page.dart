@@ -8,7 +8,7 @@ import '../repositories/trade_repository.dart';
 import '../services/lbank_service.dart';
 import '../widgets/trade_card.dart';
 import 'color_settings_page.dart';
-import 'trade_notes_page.dart' as new_trade;
+import 'new_trade_page.dart' as new_trade;
 import 'trade_details_page.dart';
 
 /// Shows the open trades of a single asset, with the asset's live price,
