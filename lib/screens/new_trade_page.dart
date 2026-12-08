@@ -1,2575 +1,4696 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui;
+import 'package:flutter/services.dart' as services;
 
 import 'package:archive/archive.dart';
-import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
+
+import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
-import '../notes_appearance_settings.dart';
-import 'notes_appearance_settings_page.dart';
+import '../models/ticker.dart';
+import '../utils/number_formatter.dart' as numbers;
+import '../models/custom_field.dart';
+import '../models/price_alert.dart';
+import '../models/trade.dart';
+import '../repositories/asset_repository.dart';
+import '../repositories/custom_field_repository.dart';
+import '../repositories/pre_trade_repository.dart';
+import '../repositories/price_alert_repository.dart';
+import '../repositories/trade_repository.dart';
+import '../services/lbank_service.dart';
+import '../services/lbank_futures_symbols_service.dart';
+import 'color_settings_page.dart';
+import '../repositories/trade_note_repository.dart';
+import '../repositories/note_subject_repository.dart';
+import '../repositories/note_tag_repository.dart';
+import 'new_trade_note_page.dart';
+import 'new_trade_page.dart' as notes_manager;
+import 'quick_websites_page.dart';
+import 'lbank_futures_chart_page.dart';
+import '../widgets/lbank_candlestick_chart.dart';
+import '../widgets/lbank_positions_panel.dart';
 
-/// A note is an ordered sequence of text, image and audio blocks.
-class NoteBlock {
-  final String type;
-  final String value;
-  const NoteBlock(this.type, this.value);
-  Map<String, dynamic> toJson() => {'type': type, 'value': value};
-  factory NoteBlock.fromJson(Map<String, dynamic> json) => NoteBlock(
-        (json['type'] ?? 'text').toString(),
-        (json['value'] ?? '').toString(),
-      );
-}
+class NewTradePage extends StatefulWidget {
+  const NewTradePage({
+    super.key,
+  });
 
-class NoteFolder {
-  final String id;
-  final String name;
-  final String? parentId;
-  const NoteFolder({required this.id, required this.name, this.parentId});
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'parentId': parentId};
-  factory NoteFolder.fromJson(Map<String, dynamic> json) => NoteFolder(
-        id: (json['id'] ?? '').toString(),
-        name: (json['name'] ?? '').toString(),
-        parentId: json['parentId']?.toString(),
-      );
-}
-
-class NoteItem {
-  final String id;
-  final String title;
-  final List<NoteBlock> blocks;
-  final DateTime createdAt;
-  final DateTime updatedAt;
-  final String? folderId;
-  final String? themeId;
-  const NoteItem(
-      {required this.id,
-      required this.title,
-      required this.blocks,
-      required this.createdAt,
-      required this.updatedAt,
-      this.folderId,
-      this.themeId});
-  String get searchableText =>
-      blocks.where((b) => b.type == 'text').map((b) => b.value).join(' ');
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'blocks': blocks.map((b) => b.toJson()).toList(),
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'folderId': folderId,
-        'themeId': themeId,
-      };
-  factory NoteItem.fromJson(Map<String, dynamic> j) {
-    List<NoteBlock> blocks;
-    if (j['blocks'] is List) {
-      blocks = (j['blocks'] as List)
-          .map((e) => NoteBlock.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList();
-    } else {
-      // Migrate notes created by the previous editor without losing their content.
-      blocks = [NoteBlock('text', (j['content'] ?? '').toString())];
-      for (final image in (j['images'] as List? ?? [])) {
-        blocks.add(NoteBlock('image', image.toString()));
-      }
-      for (final audio in (j['audioPaths'] as List? ?? [])) {
-        blocks.add(NoteBlock('audio', audio.toString()));
-      }
-    }
-    if (blocks.isEmpty) blocks = [const NoteBlock('text', '')];
-    return NoteItem(
-      id: (j['id'] ?? DateTime.now().microsecondsSinceEpoch).toString(),
-      title: (j['title'] ?? '').toString(),
-      blocks: blocks,
-      createdAt: DateTime.tryParse((j['createdAt'] ?? '').toString()) ??
-          DateTime.now(),
-      updatedAt: DateTime.tryParse((j['updatedAt'] ?? '').toString()) ??
-          DateTime.now(),
-      folderId: j['folderId']?.toString(),
-      themeId: j['themeId']?.toString(),
-    );
-  }
-}
-
-class TradeNotesPage extends StatefulWidget {
-  const TradeNotesPage({super.key});
   @override
-  State<TradeNotesPage> createState() => _NotesPageState();
+  State<NewTradePage> createState() => _NewTradePageState();
 }
 
-class _NoteSearchHit {
-  final NoteItem note;
-  final int blockIndex, offset, lineNumber;
-  final String line;
-  final bool isTitle;
-  const _NoteSearchHit(
-      {required this.note,
-      required this.blockIndex,
-      required this.offset,
-      required this.lineNumber,
-      required this.line,
-      this.isTitle = false});
-}
+class _NewTradePageState extends State<NewTradePage> {
+  final _formKey = GlobalKey<FormState>();
 
-class _NotesPageState extends State<TradeNotesPage> {
-  static const _key = 'notes_v1';
-  static const _foldersKey = 'notes_folders_v1';
-  static const _pinnedNotesKey = 'notes_pinned_notes_v1';
-  static const _pinnedFoldersKey = 'notes_pinned_folders_v1';
-  final _search = TextEditingController();
-  final _title = TextEditingController();
-  final _picker = ImagePicker();
-  final _recorder = AudioRecorder();
-  final _player = AudioPlayer();
-  final ScrollController _editorScrollController = ScrollController();
-  final List<GlobalKey> _draftBlockKeys = [];
-  final List<NoteBlock> _draft = [];
-  final List<TextEditingController> _textControllers = [];
-  final List<FocusNode> _focusNodes = [];
-  List<NoteItem> _notes = [];
-  List<NoteFolder> _folders = [];
-  final Set<String> _pinnedNoteIds = {};
-  final Set<String> _pinnedFolderIds = {};
-  List<String> _customFontFamilies = [];
-  String? _currentFolderId;
-  String? _editingFolderId;
-  bool _loading = true, _editing = false, _recording = false, _saving = false;
-  String? _editingId;
-  DateTime? _created;
-  int _activeText = 0;
-  String? _playing;
-  String? _themeId;
+  final TradeRepository _tradeRepository = TradeRepository();
+  final PreTradeRepository _preTradeRepository = PreTradeRepository();
+  final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
+  final AssetRepository _assetRepository = AssetRepository();
 
-  NoteTextTheme get _activeTextTheme =>
-      NotesAppearanceSettings.themeById(_themeId);
+  final PriceAlertRepository _priceAlertRepository =
+      PriceAlertRepository.instance;
+
+  final LBankService _lbankService = LBankService();
+  final WebViewController _lbankFuturesController = WebViewController();
+  final GlobalKey<LBankPositionsPanelState> _lbankPositionsKey =
+      GlobalKey<LBankPositionsPanelState>();
+
+  final ImagePicker _imagePicker = ImagePicker();
+  final TradeNoteRepository _tradeNoteRepository = TradeNoteRepository.instance;
+  final NoteSubjectRepository _noteSubjectRepository =
+      NoteSubjectRepository.instance;
+  final NoteTagRepository _noteTagRepository = NoteTagRepository.instance;
+
+  List<Map<String, dynamic>> _tradeNotes = [];
+  bool _tradeNotesLoading = false;
+  String? _tradeNotesError;
+
+  double _noteFontSize = 14;
+  String? _customNoteFontPath;
+  static const String _customNoteFontFamily = 'PortfolioCustomNoteFont';
+  bool _noteTransferInProgress = false;
+
+  final TextEditingController _noteSearchController = TextEditingController();
+  List<Map<String, dynamic>> _noteSearchResults = [];
+  bool _noteSearchLoading = false;
+  String? _noteSearchError;
+  int _searchRequestId = 0;
+  int? _selectedNoteResultIndex;
+
+  // ============================================================
+  // کنترلرهای اصلی معامله
+  // ============================================================
+
+  static const String _selectedFuturesSymbolPreferenceKey =
+      'new_trade_selected_futures_symbol';
+
+  final TextEditingController _symbolController =
+      TextEditingController(text: 'GOLDUSDT');
+  // ورودی مستقل پنل فشرده؛ عمداً در شروع خالی است.
+  final TextEditingController _lbankAssetController = TextEditingController();
+  final FocusNode _symbolFocusNode = FocusNode();
+  List<String> _savedAssetSymbols = ['GOLDUSDT'];
+  List<String> _futuresAssetSymbols = [];
+  bool _loadingFuturesAssets = false;
+
+  final TextEditingController _marginController = TextEditingController();
+  final TextEditingController _dollarRateController = TextEditingController();
+
+  final TextEditingController _volumeController = TextEditingController();
+
+  final TextEditingController _leverageController =
+      TextEditingController(text: '1');
+
+  final TextEditingController _entryController = TextEditingController();
+  final TextEditingController _liquidationPriceController = TextEditingController();
+  final TextEditingController _maintenanceMarginRatioController = TextEditingController();
+  final TextEditingController _lbankFeeController = TextEditingController();
+  final TextEditingController _lbankBudgetCostController = TextEditingController();
+
+  final TextEditingController _exitController = TextEditingController();
+
+  final TextEditingController _stopController = TextEditingController();
+
+  final TextEditingController _targetController = TextEditingController();
+
+  final TextEditingController _feeController = TextEditingController(text: '0');
+
+  final TextEditingController _rrController = TextEditingController(text: '2');
+
+  int _priceDecimalDigits = 0;
+  double? _entryPreciseValue;
+  double? _stopPreciseValue;
+  double? _targetPreciseValue;
+
+  double? _exactPriceFor(TextEditingController controller) {
+    if (identical(controller, _entryController))
+      return _entryPreciseValue ?? _toDoubleNullable(controller.text);
+    if (identical(controller, _stopController))
+      return _stopPreciseValue ?? _toDoubleNullable(controller.text);
+    if (identical(controller, _targetController))
+      return _targetPreciseValue ?? _toDoubleNullable(controller.text);
+    return _toDoubleNullable(controller.text);
+  }
+
+  void _onPriceChanged(TextEditingController controller, String value) {
+    final parsed = _toDoubleNullable(value);
+    if (identical(controller, _entryController)) _entryPreciseValue = parsed;
+    if (identical(controller, _stopController)) _stopPreciseValue = parsed;
+    if (identical(controller, _targetController)) _targetPreciseValue = parsed;
+  }
+
+  void _applyPriceDisplayPrecision() {
+    void update(TextEditingController controller, double? precise) {
+      if (precise == null || !precise.isFinite) return;
+      final formatted = _formatAssetPrice(precise);
+      if (controller.text == formatted) return;
+      controller.value = TextEditingValue(
+        text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length),
+      );
+    }
+
+    update(_entryController, _entryPreciseValue);
+    update(_stopController, _stopPreciseValue);
+    update(_targetController, _targetPreciseValue);
+    _recalculate();
+  }
+
+  // ============================================================
+  // وضعیت اصلی معامله
+  // ============================================================
+
+  TradeDirection _direction = TradeDirection.long;
+
+  TradeType _tradeType = TradeType.scalp;
+  String _marginMode = 'isolated';
+
+  DateTime _entryTime = DateTime.now();
+
+  double? _livePrice;
+
+  double _volume = 0;
+  bool _useManualVolumeFromLBank = false;
+  double _tradeFee = 0;
+
+  double _riskDistance = 0;
+  double _rewardDistance = 0;
+
+  double _riskValue = 0;
+  double _rewardValue = 0;
+
+  double _livePnl = 0;
+  double _liveRoiPercent = 0;
+  double _liveRoiDollar = 0;
+
+  double _liveRiskPercent = 0;
+  double _liveRiskDollar = 0;
+
+  double _liveRiskReward = 0;
+
+  double _priceChangePercent = 0;
+
+  double _marginEffectDollar = 0;
+  double _marginEffectPercent = 0;
+
+  double _maxDrawdownPricePercent = 0;
+  double _maxDrawdownDollar = 0;
+  double _maxDrawdownMarginPercent = 0;
+
+  double _minPriceSeen = 0;
+  double _maxPriceSeen = 0;
+
+  double _profitAtTarget = 0;
+  double _lossAtStop = 0;
+
+  double _liquidationDistancePercent = 0;
+  double _liquidationPrice = 0;
+
+  int _durationSeconds = 0;
+
+  bool _loading = true;
+  bool _saving = false;
+
+  bool _targetAlertEnabled = false;
+  bool _stopAlertEnabled = false;
+
+  double _stopTargetStepPercent = 0.1;
+
+  StreamSubscription<Ticker>? _tickerSubscription;
+  Timer? _uiTimer;
+
+  static const Duration _uiUpdateInterval = Duration(milliseconds: 300);
+
+  DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+
+  double? _pendingLivePrice;
+  bool _uiUpdateScheduled = false;
+
+  // ============================================================
+  // فیلدهای سفارشی
+  // ============================================================
+
+  List<CustomField> _customFields = [];
+
+  final Map<int, TextEditingController> _customTextControllers = {};
+
+  final Map<int, String> _customValues = {};
+
+  // ============================================================
+  // سوالات و چک‌لیست قبل از معامله
+  // ============================================================
+
+  final Map<int, String> _preTradeValues = {};
+
+  final Map<int, TextEditingController> _preTradeControllers = {};
+
+  List<Map<String, dynamic>> _preTradeItems = [];
+  final Map<String, bool> _preTradeCollectionVisibility = {};
+  static const String _preTradeCollectionVisibilityKey =
+      'trade_pre_trade_collection_visibility';
+
+  bool _showQuestionsSection = true;
+  bool _showChecklistsSection = true;
+  bool _showWebsitesSection = true;
+  // نمایش پیش‌فرض باید فهرست یادداشت‌های ذخیره‌شده باشد، نه فرم ساخت یادداشت.
+  // فرم ایجاد یادداشت فقط با انتخاب صریح کاربر باز می‌شود.
+  bool _showNewNoteSection = false;
+  bool _showNoteSearchSection = true;
+  bool _showSavedNotesSection = true;
+
+  // ============================================================
+  // تصاویر
+  // ============================================================
+
+  final List<String> _imagePaths = [];
 
   @override
   void initState() {
     super.initState();
-    NotesAppearanceSettings.load();
-    _loadCustomFonts();
-    _load();
+    _loadTradeNotes();
+    _loadNoteDisplaySettings();
+
+    _entryTime = DateTime.now();
+
+    _startDurationTimer();
+
+    _marginController.addListener(_recalculate);
+    _leverageController.addListener(_recalculate);
+    _entryController.addListener(_recalculate);
+    _entryController.addListener(_syncLBankLiquidationPrice);
+    _leverageController.addListener(_syncLBankLiquidationPrice);
+    _stopController.addListener(_recalculate);
+    _targetController.addListener(_recalculate);
+    _feeController.addListener(_recalculate);
+    _rrController.addListener(_recalculate);
+
+    _loadPage();
   }
 
-  @override
-  void dispose() {
-    _search.dispose();
-    _title.dispose();
-    _recorder.dispose();
-    _player.dispose();
-    _editorScrollController.dispose();
-    _disposeTextFields();
-    super.dispose();
-  }
-
-  void _disposeTextFields() {
-    for (final c in _textControllers) {
-      c.dispose();
-    }
-    for (final f in _focusNodes) {
-      f.dispose();
-    }
-    _textControllers.clear();
-    _focusNodes.clear();
-  }
-
-  String _id() =>
-      '${DateTime.now().microsecondsSinceEpoch}_${math.Random().nextInt(99999)}';
-  Future<Directory> _dir() async {
-    final base = await getApplicationDocumentsDirectory();
-    final d = Directory(p.join(base.path, 'cheek_list_notes'));
-    if (!await d.exists()) await d.create(recursive: true);
-    return d;
-  }
-
-  Future<void> _load() async {
+  Future<void> _loadPage() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_key);
-      if (raw != null) {
-        _notes = (jsonDecode(raw) as List)
-            .map((e) => NoteItem.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      final foldersRaw = prefs.getString(_foldersKey);
-      if (foldersRaw != null) {
-        _folders = (jsonDecode(foldersRaw) as List)
-            .map(
-                (e) => NoteFolder.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      _pinnedNoteIds
-        ..clear()
-        ..addAll(prefs.getStringList(_pinnedNotesKey) ?? const []);
-      _pinnedFolderIds
-        ..clear()
-        ..addAll(prefs.getStringList(_pinnedFoldersKey) ?? const []);
-    } catch (e) {
-      _message('خواندن یادداشت‌ها ناموفق بود: $e');
+      // نماد آخرین انتخاب‌شده پیش از اتصال قیمت و ساخت نمودار بازیابی شود.
+      await _loadSelectedFuturesSymbol();
+      await Future.wait([
+        _loadCustomFields(),
+        _loadPreTradeItems(),
+        _loadSavedAssetSymbols(),
+        _loadFuturesAssetSymbols(),
+        _connectToTicker(),
+      ]);
+    } catch (error) {
+      _showMessage(
+        'خطا در آماده‌سازی صفحه: $error',
+      );
     }
-    if (mounted) setState(() => _loading = false);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _loading = false;
+    });
+
+    _recalculate();
   }
 
-  Future<void> _persist() async {
+  Future<void> _loadSelectedFuturesSymbol() async {
     final prefs = await SharedPreferences.getInstance();
-    final ok = await prefs.setString(
-        _key, jsonEncode(_notes.map((n) => n.toJson()).toList()));
-    if (!ok) throw Exception('ذخیره‌سازی انجام نشد');
-    final foldersOk = await prefs.setString(
-        _foldersKey, jsonEncode(_folders.map((f) => f.toJson()).toList()));
-    if (!foldersOk) throw Exception('ذخیره پوشه‌ها انجام نشد');
-    await prefs.setStringList(_pinnedNotesKey, _pinnedNoteIds.toList());
-    await prefs.setStringList(_pinnedFoldersKey, _pinnedFolderIds.toList());
+    final saved = prefs.getString(_selectedFuturesSymbolPreferenceKey)?.trim();
+    if (saved == null || saved.isEmpty) return;
+
+    final normalized = saved.toUpperCase();
+    _symbolController.value = TextEditingValue(
+      text: normalized,
+      selection: TextSelection.collapsed(offset: normalized.length),
+    );
   }
 
-  Future<void> _toggleNotePin(NoteItem note) async {
-    if (_pinnedNoteIds.contains(note.id)) {
-      _pinnedNoteIds.remove(note.id);
-    } else {
-      _pinnedNoteIds.add(note.id);
+  Future<void> _loadSavedAssetSymbols() async {
+    final assets = await _assetRepository.getAllAssets();
+    _savedAssetSymbols = assets
+        .map((asset) => asset.assetSymbol.trim().toUpperCase())
+        .where((symbol) => symbol.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+  }
+
+  Future<void> _loadFuturesAssetSymbols() async {
+    if (_futuresAssetSymbols.isEmpty) {
+      setState(() => _loadingFuturesAssets = true);
     }
-    await _persist();
+    try {
+      final symbols = await LBankFuturesSymbolsService.instance.load();
+      if (!mounted) return;
+      setState(() {
+        _futuresAssetSymbols = symbols;
+        _loadingFuturesAssets = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFuturesAssets = false;
+        _futuresAssetSymbols = [];
+      });
+      debugPrint('LBank futures symbols load error: $error');
+    }
+  }
+
+  void _syncLBankLiquidationPrice() {
+    final entry = _toDoubleNullable(_entryController.text);
+    final leverage = _toDoubleNullable(_leverageController.text);
+    if (entry == null || entry <= 0 || leverage == null || leverage <= 0) return;
+    final distance = 1 / leverage;
+    final price = _direction == TradeDirection.long
+        ? entry * (1 - distance)
+        : entry * (1 + distance);
+    final formatted = _formatAssetPrice(price);
+    if (_liquidationPriceController.text != formatted) {
+      _liquidationPriceController.text = formatted;
+    }
+  }
+
+  Future<void> _selectFuturesAsset(String symbol) async {
+    final normalized = symbol.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+
+    _lbankAssetController.value = TextEditingValue(
+      text: normalized,
+      selection: TextSelection.collapsed(offset: normalized.length),
+    );
+    _symbolController.value = TextEditingValue(
+      text: normalized,
+      selection: TextSelection.collapsed(offset: normalized.length),
+    );
+
+    // قیمت‌ها و مقادیر وابسته به نماد قبلی نباید برای نماد جدید باقی بمانند.
+    _livePrice = null;
+    _pendingLivePrice = null;
+    _minPriceSeen = 0;
+    _maxPriceSeen = 0;
+    _entryPreciseValue = null;
+    _entryController.clear();
+    _liquidationPriceController.clear();
+    _priceChangePercent = 0;
     if (mounted) setState(() {});
+    _recalculate();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_selectedFuturesSymbolPreferenceKey, normalized);
+    if (!mounted) return;
+    await _changeSymbol();
   }
 
-  Future<void> _toggleFolderPin(NoteFolder folder) async {
-    if (_pinnedFolderIds.contains(folder.id)) {
-      _pinnedFolderIds.remove(folder.id);
+  // ============================================================
+  // بارگذاری فیلدهای سفارشی
+  // ============================================================
+
+  Future<void> _loadCustomFields() async {
+    final fields = await _customFieldRepository.getEnabledFields();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _customFields = fields;
+    });
+
+    for (final field in fields) {
+      final id = field.fieldId;
+
+      if (id == null) {
+        continue;
+      }
+
+      if (field.fieldType == CustomFieldType.text ||
+          field.fieldType == CustomFieldType.number ||
+          field.fieldType == CustomFieldType.percentage ||
+          field.fieldType == CustomFieldType.money) {
+        _customTextControllers[id] = TextEditingController();
+      }
+    }
+  }
+
+  // ============================================================
+  // بارگذاری سوالات و چک‌لیست‌ها
+  // ============================================================
+
+  Future<void> _loadPreTradeItems() async {
+    final categories = [
+      'questions',
+      'psychology',
+      'technical',
+    ];
+
+    final allItems = <Map<String, dynamic>>[];
+
+    for (final category in categories) {
+      final items = await _preTradeRepository.getEnabledItems(
+        category,
+      );
+
+      allItems.addAll(items);
+    }
+
+    allItems.sort(
+      (a, b) {
+        final aOrder = a['item_order'] is int ? a['item_order'] as int : 0;
+
+        final bOrder = b['item_order'] is int ? b['item_order'] as int : 0;
+
+        return aOrder.compareTo(bOrder);
+      },
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final savedVisibility = prefs.getString(_preTradeCollectionVisibilityKey);
+    if (savedVisibility != null && savedVisibility.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(savedVisibility);
+        if (decoded is Map<String, dynamic>) {
+          for (final entry in decoded.entries) {
+            _preTradeCollectionVisibility[entry.key] = entry.value == true;
+          }
+        }
+      } catch (error) {
+        debugPrint('Pre-trade collection visibility load error: $error');
+      }
+    }
+
+    setState(() {
+      _preTradeItems = allItems;
+    });
+
+    for (final item in allItems) {
+      final id = item['item_id'];
+
+      if (id is int &&
+          (item['display_mode']?.toString() == 'box' ||
+              (item['display_mode']?.toString() != 'choice' &&
+                  item['item_type']?.toString() == 'question'))) {
+        _preTradeControllers[id] = TextEditingController();
+      }
+    }
+  }
+
+  // ============================================================
+  // اتصال قیمت لحظه‌ای
+  // ============================================================
+
+  Future<void> _connectToTicker() async {
+    _tickerSubscription = _lbankService.tickerStream.listen(
+      (ticker) {
+        if (!mounted) {
+          return;
+        }
+
+        final price = ticker.price;
+
+        if (price <= 0) {
+          return;
+        }
+
+        _pendingLivePrice = price;
+
+        if (_minPriceSeen == 0 || price < _minPriceSeen) {
+          _minPriceSeen = price;
+        }
+
+        if (_maxPriceSeen == 0 || price > _maxPriceSeen) {
+          _maxPriceSeen = price;
+        }
+
+        _scheduleUiUpdate();
+      },
+    );
+
+    await _lbankService.connect(
+      _symbolController.text.trim().toUpperCase(),
+    );
+  }
+
+  void _scheduleUiUpdate() {
+    if (!mounted) {
+      return;
+    }
+
+    final now = DateTime.now();
+
+    final elapsed = now.difference(_lastUiUpdate);
+
+    if (elapsed >= _uiUpdateInterval) {
+      _applyPendingPrice();
+      return;
+    }
+
+    if (_uiUpdateScheduled) {
+      return;
+    }
+
+    _uiUpdateScheduled = true;
+
+    final remaining = _uiUpdateInterval - elapsed;
+
+    Future.delayed(
+      remaining,
+      () {
+        _uiUpdateScheduled = false;
+
+        if (!mounted) {
+          return;
+        }
+
+        _applyPendingPrice();
+      },
+    );
+  }
+
+  void _applyPendingPrice() {
+    if (!mounted) {
+      return;
+    }
+
+    final price = _pendingLivePrice;
+
+    if (price == null || price <= 0) {
+      return;
+    }
+
+    _lastUiUpdate = DateTime.now();
+
+    if (_entryController.text.trim().isEmpty) {
+      _entryPreciseValue = price;
+      _entryController.text = _formatAssetPrice(price);
+    }
+
+    _livePrice = price;
+
+    _recalculate(
+      updateUi: false,
+    );
+
+    _updateDrawdown(
+      updateUi: false,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {});
+  }
+
+  Future<void> _changeSymbol() async {
+    final symbol = _symbolController.text.trim().toUpperCase();
+
+    if (symbol.isEmpty) {
+      return;
+    }
+
+    await _lbankService.changeSymbol(symbol);
+  }
+
+  // ============================================================
+  // مارجین و اهرم
+  // ============================================================
+
+  void _setMargin(double value) {
+    if (value < 0) {
+      value = 0;
+    }
+
+    _marginController.text = _formatNumber(value);
+  }
+
+  void _changeMargin(double amount) {
+    final current = _toDouble(_marginController.text);
+
+    _setMargin(
+      current + amount,
+    );
+  }
+
+  void _setLeverage(double value) {
+    if (value < 1) {
+      value = 1;
+    }
+
+    _leverageController.text = _formatNumber(value);
+  }
+
+  void _changeLeverage(double amount) {
+    final current = _toDouble(_leverageController.text);
+
+    _setLeverage(
+      current + amount,
+    );
+  }
+
+  // ============================================================
+  // قیمت
+  // ============================================================
+
+  void _setLivePriceToTradeLevels() {
+    if (_livePrice == null || _livePrice! <= 0) {
+      _showMessage(
+        'قیمت لحظه‌ای هنوز دریافت نشده است.',
+      );
+      return;
+    }
+
+    _entryPreciseValue = _livePrice!;
+    _stopPreciseValue = _livePrice!;
+    _targetPreciseValue = _livePrice!;
+    final value = _formatAssetPrice(_livePrice!);
+    _entryController.text = value;
+    _stopController.text = value;
+    _targetController.text = value;
+
+    _recalculate();
+
+    _showMessage(
+      'قیمت لحظه‌ای در هر سه قیمت ورود، حد ضرر و حد سود قرار گرفت.',
+    );
+  }
+
+  void _changePriceByPercent(
+    TextEditingController controller,
+    double percent,
+  ) {
+    final current = _exactPriceFor(controller);
+
+    if (current == null || current <= 0) {
+      return;
+    }
+
+    final factor = 1 + (percent / 100);
+
+    final newValue = current * factor;
+
+    if (identical(controller, _entryController)) _entryPreciseValue = newValue;
+    if (identical(controller, _stopController)) _stopPreciseValue = newValue;
+    if (identical(controller, _targetController))
+      _targetPreciseValue = newValue;
+    controller.text = _formatAssetPrice(newValue);
+
+    _recalculate();
+  }
+
+  void _increasePrice(
+    TextEditingController controller,
+  ) {
+    _changePriceByPercent(
+      controller,
+      _stopTargetStepPercent,
+    );
+  }
+
+  void _decreasePrice(
+    TextEditingController controller,
+  ) {
+    _changePriceByPercent(
+      controller,
+      -_stopTargetStepPercent,
+    );
+  }
+
+  // ============================================================
+  // محاسبات اصلی
+  // ============================================================
+
+  void _recalculate({
+    bool updateUi = true,
+  }) {
+    final margin = _toDouble(_marginController.text);
+
+    final leverage = _toDouble(_leverageController.text);
+
+    final entry =
+        _entryPreciseValue ?? _toDoubleNullable(_entryController.text);
+    final stop = _stopPreciseValue ?? _toDoubleNullable(_stopController.text);
+    final target =
+        _targetPreciseValue ?? _toDoubleNullable(_targetController.text);
+
+    final feePercent = _toDouble(_feeController.text);
+
+    // ==========================================================
+    // Volume = Margin × Leverage
+    // ==========================================================
+
+    final enteredVolume = _toDouble(_volumeController.text);
+    final double volume = _useManualVolumeFromLBank && enteredVolume > 0
+        ? enteredVolume
+        : margin > 0 && leverage > 0
+            ? margin * leverage
+            : 0.0;
+
+    final formattedVolume = _formatNumber(volume);
+
+    if (_volumeController.text != formattedVolume) {
+      _volumeController.value = _volumeController.value.copyWith(
+        text: formattedVolume,
+        selection: TextSelection.collapsed(
+          offset: formattedVolume.length,
+        ),
+        composing: TextRange.empty,
+      );
+    }
+
+    double riskDistance = 0;
+    double rewardDistance = 0;
+
+    if (entry != null && stop != null) {
+      riskDistance = (entry - stop).abs();
+    }
+
+    if (entry != null && target != null) {
+      rewardDistance = (target - entry).abs();
+    }
+
+    double riskValue = 0;
+    double rewardValue = 0;
+
+    if (entry != null && entry > 0) {
+      riskValue = volume * (riskDistance / entry);
+
+      rewardValue = volume * (rewardDistance / entry);
+    }
+
+    final fee = volume * feePercent / 100;
+
+    double pnl = 0;
+    double roiPercent = 0;
+    double priceChangePercent = 0;
+    double marginEffectDollar = 0;
+    double marginEffectPercent = 0;
+
+    if (_livePrice != null && entry != null && entry > 0) {
+      final currentPrice = _livePrice!;
+
+      if (_direction == TradeDirection.long) {
+        priceChangePercent = ((currentPrice - entry) / entry) * 100;
+      } else {
+        priceChangePercent = ((entry - currentPrice) / entry) * 100;
+      }
+
+      pnl = volume * priceChangePercent / 100;
+
+      roiPercent = margin > 0 ? (pnl / margin) * 100 : 0;
+
+      marginEffectDollar = pnl;
+      marginEffectPercent = roiPercent;
+    }
+
+    double riskPercent = 0;
+    double riskDollar = 0;
+
+    if (margin > 0) {
+      riskDollar = riskValue;
+
+      riskPercent = (riskDollar / margin) * 100;
+    }
+
+    double liveRr = 0;
+
+    if (_livePrice != null && stop != null && target != null) {
+      final current = _livePrice!;
+
+      double distanceToStop;
+      double distanceToTarget;
+
+      if (_direction == TradeDirection.long) {
+        distanceToStop = (current - stop).abs();
+
+        distanceToTarget = (target - current).abs();
+      } else {
+        distanceToStop = (stop - current).abs();
+
+        distanceToTarget = (current - target).abs();
+      }
+
+      if (distanceToTarget > 0) {
+        liveRr = distanceToStop / distanceToTarget;
+      }
+    }
+
+    // ==========================================================
+    // فاصله و قیمت لیکویید
+    // ==========================================================
+
+    double liquidationDistance = 0;
+    double liquidationPrice = 0;
+
+    if (leverage > 0) {
+      liquidationDistance = 100 / leverage;
+
+      if (entry != null && entry > 0) {
+        if (_direction == TradeDirection.long) {
+          liquidationPrice = entry * (1 - liquidationDistance / 100);
+        } else {
+          liquidationPrice = entry * (1 + liquidationDistance / 100);
+        }
+      }
+    }
+
+    // ==========================================================
+    // سود و ضرر در Target / Stop
+    // ==========================================================
+
+    double profitAtTarget = 0;
+    double lossAtStop = 0;
+
+    if (entry != null && entry > 0) {
+      if (target != null) {
+        final targetPercent = _direction == TradeDirection.long
+            ? ((target - entry) / entry) * 100
+            : ((entry - target) / entry) * 100;
+
+        profitAtTarget = volume * targetPercent / 100;
+      }
+
+      if (stop != null) {
+        final stopPercent = _direction == TradeDirection.long
+            ? ((stop - entry) / entry) * 100
+            : ((entry - stop) / entry) * 100;
+
+        lossAtStop = volume * stopPercent / 100;
+      }
+    }
+
+    void apply() {
+      _volume = volume;
+      _tradeFee = fee;
+
+      _riskDistance = riskDistance;
+
+      _rewardDistance = rewardDistance;
+
+      _riskValue = riskValue;
+
+      _rewardValue = rewardValue;
+
+      _livePnl = pnl;
+
+      _liveRoiPercent = roiPercent;
+
+      _liveRoiDollar = pnl;
+
+      _liveRiskPercent = riskPercent;
+
+      _liveRiskDollar = riskDollar;
+
+      _liveRiskReward = liveRr;
+
+      _priceChangePercent = priceChangePercent;
+
+      _marginEffectDollar = marginEffectDollar;
+
+      _marginEffectPercent = marginEffectPercent;
+
+      _liquidationDistancePercent = liquidationDistance;
+
+      _liquidationPrice = liquidationPrice;
+
+      _profitAtTarget = profitAtTarget;
+
+      _lossAtStop = lossAtStop;
+    }
+
+    if (!updateUi) {
+      apply();
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      apply();
+    });
+  }
+
+  void _autoCalculateTarget() {
+    final entry =
+        _entryPreciseValue ?? _toDoubleNullable(_entryController.text);
+    final stop = _stopPreciseValue ?? _toDoubleNullable(_stopController.text);
+
+    final rr = _toDouble(_rrController.text);
+
+    if (entry == null || stop == null || entry <= 0 || rr <= 0) {
+      return;
+    }
+
+    final riskDistance = (entry - stop).abs();
+
+    double target;
+
+    if (_direction == TradeDirection.long) {
+      target = entry + (riskDistance * rr);
     } else {
-      _pinnedFolderIds.add(folder.id);
+      target = entry - (riskDistance * rr);
     }
-    await _persist();
-    if (mounted) setState(() {});
+
+    _targetPreciseValue = target;
+    _targetController.text = _formatAssetPrice(target);
+
+    _recalculate();
   }
 
-  NoteFolder? _folderById(String? id) {
-    if (id == null) return null;
-    for (final folder in _folders) {
-      if (folder.id == id) return folder;
-    }
-    return null;
+  // ============================================================
+  // هشدارها
+  // ============================================================
+
+  void _toggleTargetAlert() {
+    setState(() {
+      _targetAlertEnabled = !_targetAlertEnabled;
+    });
   }
 
-  List<NoteFolder> _childrenOf(String? parentId) =>
-      _folders.where((f) => f.parentId == parentId).toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  String _folderPath(String? folderId) {
-    if (folderId == null) return 'یادداشت‌های من';
-    final parts = <String>[];
-    String? id = folderId; // Keep nullable: parentId may be null at the root.
-    var guard = 0;
-    while (id != null && guard++ < 50) {
-      final folder = _folderById(id);
-      if (folder == null) break;
-      parts.insert(0, folder.name);
-      id = folder.parentId;
-    }
-    return parts.join(' / ');
+  void _toggleStopAlert() {
+    setState(() {
+      _stopAlertEnabled = !_stopAlertEnabled;
+    });
   }
 
-  Future<void> _loadCustomFonts() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList('notes_custom_fonts_v1') ?? <String>[];
-      for (final item in saved) {
-        final parts = item.split('|');
-        if (parts.length != 2) continue;
-        final file = File(parts[1]);
-        if (!await file.exists()) continue;
-        final bytes = await file.readAsBytes();
-        final loader = FontLoader(parts[0])
-          ..addFont(Future.value(ByteData.sublistView(bytes)));
-        await loader.load();
-        if (!_customFontFamilies.contains(parts[0])) {
-          _customFontFamilies.add(parts[0]);
-        }
-      }
-      if (mounted) setState(() {});
-    } catch (e) {
-      debugPrint('Custom font loading failed: $e');
-    }
-  }
+  Future<void> _createTradeAlerts({
+    required String tradeId,
+    required String symbol,
+    required double target,
+    required double stop,
+  }) async {
+    final now = DateTime.now();
 
-  Future<List<NoteItem>?> _chooseNotes(
-      {required String title, required String action}) async {
-    final selected = <String>{..._notes.map((n) => n.id)};
-    return showDialog<List<NoteItem>>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-            builder: (ctx, refresh) => AlertDialog(
-                  title: Text(title),
-                  content: SizedBox(
-                      width: double.maxFinite,
-                      height: 360,
-                      child: Column(children: [
-                        Row(children: [
-                          TextButton(
-                              onPressed: () => refresh(() =>
-                                  selected.addAll(_notes.map((n) => n.id))),
-                              child: const Text('انتخاب همه')),
-                          TextButton(
-                              onPressed: () => refresh(selected.clear),
-                              child: const Text('لغو انتخاب')),
-                        ]),
-                        Expanded(
-                            child: ListView(children: [
-                          for (final note in _notes)
-                            CheckboxListTile(
-                              value: selected.contains(note.id),
-                              title: Text(note.title,
-                                  textDirection: TextDirection.rtl),
-                              onChanged: (v) => refresh(() {
-                                if (v == true) {
-                                  selected.add(note.id);
-                                } else {
-                                  selected.remove(note.id);
-                                }
-                              }),
-                            ),
-                        ])),
-                      ])),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('انصراف')),
-                    FilledButton(
-                        onPressed: selected.isEmpty
-                            ? null
-                            : () => Navigator.pop(
-                                ctx,
-                                _notes
-                                    .where((n) => selected.contains(n.id))
-                                    .toList()),
-                        child: Text(action)),
-                  ],
-                )));
-  }
+    if (_targetAlertEnabled) {
+      final targetTriggerOnRise = _direction == TradeDirection.long;
 
-  Future<void> _exportAllNotesDocx() async {
-    final selected = await _chooseNotes(
-        title: 'انتخاب موضوعات برای خروجی DOCX', action: 'ادامه');
-    if (selected == null || selected.isEmpty) return;
-    try {
-      final archive = Archive();
-      final body = StringBuffer();
-      final relationships = <String>[];
-      final media = <String, Uint8List>{};
-      final imageTypes = <String>{};
-      var rel = 1;
-      for (final note in selected) {
-        body.write(
-            '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${_xml(note.title)}</w:t></w:r></w:p>');
-        for (final block in note.blocks) {
-          if (block.type == 'text') {
-            for (final line in block.value.split('\n')) {
-              body.write(
-                  '<w:p><w:r><w:t xml:space="preserve">${_xml(line)}</w:t></w:r></w:p>');
-            }
-          } else if (block.type == 'image' &&
-              await File(block.value).exists()) {
-            final ext = p.extension(block.value).toLowerCase() == '.png'
-                ? 'png'
-                : 'jpg';
-            final name = 'image${media.length + 1}.$ext';
-            final rid = 'rId${rel++}';
-            media[name] = await File(block.value).readAsBytes();
-            imageTypes.add(ext);
-            relationships.add(
-                '<Relationship Id="$rid" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/$name"/>');
-            body.write(
-                '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><wp:extent cx="5486400" cy="3657600"/><wp:docPr id="$rel" name="$name"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="$rel" name="$name"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="$rid" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5486400" cy="3657600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-          } else if (block.type == 'audio') {
-            body.write(
-                '<w:p><w:r><w:t>${_xml('فایل صوتی: ${p.basename(block.value)}')}</w:t></w:r></w:p>');
-          }
-        }
-      }
-      final doc =
-          '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.toString()}<w:sectPr/></w:body></w:document>';
-      final rels =
-          '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId0" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
-      final docRels =
-          '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships.join()}</Relationships>';
-      final types = StringBuffer(
-          '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>');
-      for (final ext in imageTypes) {
-        types.write(
-            '<Default Extension="$ext" ContentType="image/${ext == 'jpg' ? 'jpeg' : ext}"/>');
-      }
-      types.write('</Types>');
-      void add(String name, List<int> bytes) =>
-          archive.addFile(ArchiveFile(name, bytes.length, bytes));
-      add('[Content_Types].xml', utf8.encode(types.toString()));
-      add('_rels/.rels', utf8.encode(rels));
-      add('word/document.xml', utf8.encode(doc));
-      if (relationships.isNotEmpty)
-        add('word/_rels/document.xml.rels', utf8.encode(docRels));
-      for (final item in media.entries) {
-        add('word/media/${item.key}', item.value);
-      }
-      final bytes = ZipEncoder().encode(archive);
-      if (bytes == null) throw StateError('DOCX generation failed');
-      final temp = await getTemporaryDirectory();
-      final file = File(p.join(temp.path, 'selected_notes.docx'));
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles([
-        XFile(file.path,
-            mimeType:
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-      ], text: 'خروجی Word یادداشت‌های انتخاب‌شده');
-    } catch (e) {
-      _message('خروجی DOCX ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _exportAllNotesZip() async {
-    final selected = await _chooseNotes(
-        title: 'انتخاب موضوعات برای خروجی ZIP', action: 'ادامه');
-    if (selected == null || selected.isEmpty) return;
-    try {
-      final archive = Archive();
-      final all = <Map<String, dynamic>>[];
-      var i = 0;
-      for (final n in selected) {
-        final data = n.toJson();
-        final blocks = <Map<String, dynamic>>[];
-        for (final b in n.blocks) {
-          var value = b.value;
-          if ((b.type == 'image' || b.type == 'audio') &&
-              await File(value).exists()) {
-            final name = 'media/${i++}${p.extension(value)}';
-            final bytes = await File(value).readAsBytes();
-            archive.addFile(ArchiveFile(name, bytes.length, bytes));
-            value = name;
-          }
-          blocks.add({'type': b.type, 'value': value});
-        }
-        data['blocks'] = blocks;
-        all.add(data);
-      }
-      final bytesJson = utf8.encode(jsonEncode({
-        'format': 'portfolio_notes_backup',
-        'notes': all,
-        'folders': _folders.map((x) => x.toJson()).toList()
-      }));
-      archive.addFile(ArchiveFile('backup.json', bytesJson.length, bytesJson));
-      final bytes = ZipEncoder().encode(archive);
-      if (bytes == null) throw StateError('ZIP error');
-      final temp = await getTemporaryDirectory();
-      final file = File(p.join(temp.path, 'notes_backup.zip'));
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles([XFile(file.path)], text: 'پشتیبان یادداشت‌ها');
-    } catch (e) {
-      _message('خروجی ZIP ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _importNotesZip() async {
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-          type: FileType.custom, allowedExtensions: ['zip'], withData: true);
-      if (picked == null || picked.files.single.bytes == null) return;
-      final archive = ZipDecoder().decodeBytes(picked.files.single.bytes!);
-      final entry =
-          archive.files.where((x) => x.name == 'backup.json').firstOrNull;
-      if (entry == null) throw FormatException('فایل پشتیبان معتبر نیست');
-      final data = jsonDecode(utf8.decode(entry.content as List<int>));
-      if (data is! Map || data['format'] != 'portfolio_notes_backup')
-        throw FormatException('ساختار فایل معتبر نیست');
-      final dir = await _dir();
-      final imported = <NoteItem>[];
-      for (final raw in data['notes'] as List? ?? []) {
-        final map = Map<String, dynamic>.from(raw as Map);
-        final blocks = <Map<String, dynamic>>[];
-        for (final rawBlock in map['blocks'] as List? ?? []) {
-          final b = Map<String, dynamic>.from(rawBlock as Map);
-          final value = (b['value'] ?? '').toString();
-          if ((b['type'] == 'image' || b['type'] == 'audio') &&
-              value.startsWith('media/')) {
-            final media =
-                archive.files.where((x) => x.name == value).firstOrNull;
-            if (media != null) {
-              final dest = p.join(dir.path,
-                  'import_${DateTime.now().microsecondsSinceEpoch}${p.extension(value)}');
-              await File(dest)
-                  .writeAsBytes(media.content as List<int>, flush: true);
-              b['value'] = dest;
-            }
-          }
-          blocks.add(b);
-        }
-        map['blocks'] = blocks;
-        imported.add(NoteItem.fromJson(map));
-      }
-      final selectedIds = <String>{...imported.map((n) => n.id)};
-      final ok = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => StatefulBuilder(
-              builder: (ctx, refresh) => AlertDialog(
-                    title: const Text('انتخاب موضوعات برای ورود'),
-                    content: SizedBox(
-                        width: double.maxFinite,
-                        height: 360,
-                        child: ListView(children: [
-                          for (final note in imported)
-                            CheckboxListTile(
-                              value: selectedIds.contains(note.id),
-                              title: Text(note.title,
-                                  textDirection: TextDirection.rtl),
-                              onChanged: (v) => refresh(() {
-                                if (v == true) {
-                                  selectedIds.add(note.id);
-                                } else {
-                                  selectedIds.remove(note.id);
-                                }
-                              }),
-                            ),
-                        ])),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('انصراف')),
-                      FilledButton(
-                          onPressed: selectedIds.isEmpty
-                              ? null
-                              : () => Navigator.pop(ctx, true),
-                          child: const Text('وارد کردن انتخاب‌شده‌ها')),
-                    ],
-                  )));
-      if (ok != true) return;
-      final ids = _notes.map((x) => x.id).toSet();
-      for (final n in imported.where((x) => selectedIds.contains(x.id))) {
-        _notes.add(ids.contains(n.id)
-            ? NoteItem(
-                id: '${n.id}_imported_${DateTime.now().microsecondsSinceEpoch}',
-                title: n.title,
-                blocks: n.blocks,
-                createdAt: n.createdAt,
-                updatedAt: n.updatedAt,
-                folderId: n.folderId,
-                themeId: n.themeId)
-            : n);
-      }
-      await _persist();
-      if (mounted) setState(() {});
-      _message('یادداشت‌ها وارد شدند.');
-    } catch (e) {
-      _message('ورود ZIP ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _importDocx() async {
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['docx'],
-        withData: true,
-        allowMultiple: true,
+      final targetAlert = PriceAlert(
+        id: '${tradeId}_target',
+        symbol: symbol,
+        title: 'حد سود معامله',
+        note: 'هشدار رسیدن قیمت به حد سود معامله $tradeId',
+        type: PriceAlertType.tradeTarget,
+        targetPrice: target,
+        triggerOnRise: targetTriggerOnRise,
+        repeatMode: PriceAlertRepeatMode.once,
+        isActive: true,
+        isTriggered: false,
+        tradeId: tradeId,
+        tradePriceType: 'target',
+        createdAt: now,
       );
-      if (picked == null || picked.files.isEmpty) return;
-      final chosen = <String>{...picked.files.map((f) => f.name)};
-      if (picked.files.length > 1) {
-        final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => StatefulBuilder(
-                builder: (ctx, refresh) => AlertDialog(
-                      title: const Text('انتخاب فایل‌های Word برای ورود'),
-                      content: SizedBox(
-                          width: double.maxFinite,
-                          height: 360,
-                          child: ListView(children: [
-                            for (final file in picked.files)
-                              CheckboxListTile(
-                                value: chosen.contains(file.name),
-                                title: Text(file.name,
-                                    textDirection: TextDirection.ltr),
-                                onChanged: (v) => refresh(() {
-                                  if (v == true) {
-                                    chosen.add(file.name);
-                                  } else {
-                                    chosen.remove(file.name);
-                                  }
-                                }),
-                              ),
-                          ])),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('انصراف')),
-                        FilledButton(
-                            onPressed: chosen.isEmpty
-                                ? null
-                                : () => Navigator.pop(ctx, true),
-                            child: const Text('وارد کردن انتخاب‌شده‌ها')),
-                      ],
-                    )));
-        if (confirmed != true) return;
-      }
-      final dir = await _dir();
-      final imported = <NoteItem>[];
-      for (final file in picked.files.where((f) => chosen.contains(f.name))) {
-        if (file.bytes == null) continue;
-        final archive = ZipDecoder().decodeBytes(file.bytes!);
-        final entry = archive.files
-            .where((x) => x.name == 'word/document.xml')
-            .firstOrNull;
-        if (entry == null)
-          throw FormatException('فایل Word معتبر نیست: ${file.name}');
-        final xml = utf8.decode(entry.content as List<int>);
-        String decodeXml(String value) => value
-            .replaceAll('&amp;', '&')
-            .replaceAll('&lt;', '<')
-            .replaceAll('&gt;', '>')
-            .replaceAll('&quot;', '"')
-            .replaceAll('&apos;', "'");
-        final relEntry = archive.files
-            .where((x) => x.name == 'word/_rels/document.xml.rels')
-            .firstOrNull;
-        final relXml =
-            relEntry == null ? '' : utf8.decode(relEntry.content as List<int>);
-        final relTargets = <String, String>{};
-        for (final match
-            in RegExp(r'<Relationship\b([^>]*)/?>', caseSensitive: false)
-                .allMatches(relXml)) {
-          final attrs = match.group(1)!;
-          final id = RegExp(r'Id="([^"]+)"').firstMatch(attrs)?.group(1);
-          final target =
-              RegExp(r'Target="([^"]+)"').firstMatch(attrs)?.group(1);
-          if (id != null && target != null)
-            relTargets[id] = p.posix.normalize(p.posix.join('word', target));
-        }
-        final blocks = <NoteBlock>[];
-        for (final paragraph
-            in RegExp(r'<w:p(?:\s[^>]*)?>(.*?)</w:p>', dotAll: true)
-                .allMatches(xml)) {
-          final part = paragraph.group(1)!;
-          final text = RegExp(r'<w:t(?:\s[^>]*)?>(.*?)</w:t>', dotAll: true)
-              .allMatches(part)
-              .map((m) => decodeXml(m.group(1)!))
-              .join();
-          if (text.isNotEmpty) blocks.add(NoteBlock('text', text));
-          for (final blip
-              in RegExp(r'<a:blip[^>]*r:embed="([^"]+)"').allMatches(part)) {
-            final target = relTargets[blip.group(1)];
-            if (target == null) continue;
-            final media =
-                archive.files.where((x) => x.name == target).firstOrNull;
-            if (media == null) continue;
-            final ext =
-                p.extension(target).isEmpty ? '.png' : p.extension(target);
-            final dest = p.join(dir.path,
-                'docx_image_${DateTime.now().microsecondsSinceEpoch}_${imported.length}$ext');
-            await File(dest)
-                .writeAsBytes(media.content as List<int>, flush: true);
-            blocks.add(NoteBlock('image', dest));
-          }
-        }
-        final now = DateTime.now();
-        imported.add(NoteItem(
-          id: '${now.microsecondsSinceEpoch}_${imported.length}',
-          title: p.basenameWithoutExtension(file.name),
-          blocks: blocks.isEmpty ? [const NoteBlock('text', '')] : blocks,
-          createdAt: now,
-          updatedAt: now,
-          folderId: _currentFolderId,
-        ));
-      }
-      if (imported.isEmpty) return;
-      _notes.insertAll(0, imported);
-      await _persist();
-      if (mounted) setState(() {});
-      _message(
-          '${imported.length} فایل Word همراه متن و تصاویر وارد شد؛ نام هر فایل عنوان یادداشت شد.');
-    } catch (e) {
-      _message('ورود DOCX ناموفق بود: $e');
-    }
-  }
 
-  Future<void> _addCustomFont() async {
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['ttf', 'otf'],
-        withData: true,
+      await _priceAlertRepository.insertAlert(targetAlert);
+    }
+
+    if (_stopAlertEnabled) {
+      final stopTriggerOnRise = _direction == TradeDirection.short;
+
+      final stopAlert = PriceAlert(
+        id: '${tradeId}_stop_loss',
+        symbol: symbol,
+        title: 'حد ضرر معامله',
+        note: 'هشدار رسیدن قیمت به حد ضرر معامله $tradeId',
+        type: PriceAlertType.tradeStopLoss,
+        targetPrice: stop,
+        triggerOnRise: stopTriggerOnRise,
+        repeatMode: PriceAlertRepeatMode.once,
+        isActive: true,
+        isTriggered: false,
+        tradeId: tradeId,
+        tradePriceType: 'stop_loss',
+        createdAt: now,
       );
-      if (picked == null || picked.files.single.bytes == null) return;
-      final bytes = Uint8List.fromList(picked.files.single.bytes!);
-      final family = 'CustomFont_${DateTime.now().millisecondsSinceEpoch}';
-      final dir = Directory(p.join(
-          (await getApplicationDocumentsDirectory()).path, 'custom_fonts'));
-      if (!await dir.exists()) await dir.create(recursive: true);
-      final fontFile = File(
-          p.join(dir.path, '$family${p.extension(picked.files.single.name)}'));
-      await fontFile.writeAsBytes(bytes, flush: true);
-      final loader = FontLoader(family)
-        ..addFont(Future.value(ByteData.sublistView(bytes)));
-      await loader.load();
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList('notes_custom_fonts_v1') ?? <String>[];
-      saved.add('$family|${fontFile.path}');
-      await prefs.setStringList('notes_custom_fonts_v1', saved);
-      _customFontFamilies.add(family);
-      if (mounted) {
-        setState(() {});
-        _message(
-            'فونت اضافه شد؛ حالا می‌توانی آن را جداگانه برای متن برنامه یا ورودی انتخاب کنی.');
-        await _editFontSizes();
-      }
-    } catch (e) {
-      _message('افزودن فونت ناموفق بود: $e');
+
+      await _priceAlertRepository.insertAlert(stopAlert);
     }
   }
 
-  Future<void> _editFontSizes() async {
-    final current = NotesAppearanceSettings.fonts.value;
-    var app = current.appTextSize.round().clamp(8, 32);
-    var input = current.inputTextSize.round().clamp(8, 32);
-    var appFamily = current.appFontFamily;
-    var inputFamily = current.inputFontFamily;
-    var step = 1;
-    final choices = <String>['Roboto', ..._customFontFamilies];
-    final result = await showDialog<bool>(
+  // ============================================================
+  // زمان معامله
+  // ============================================================
+
+  void _startDurationTimer() {
+    _uiTimer?.cancel();
+
+    _uiTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        if (!mounted) {
+          return;
+        }
+
+        setState(() {
+          _durationSeconds = DateTime.now().difference(_entryTime).inSeconds;
+
+          if (_durationSeconds < 0) {
+            _durationSeconds = 0;
+          }
+        });
+      },
+    );
+  }
+
+  Future<void> _selectEntryDateTime() async {
+    final date = await showDatePicker(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => AlertDialog(
-          title: const Text('تنظیم فونت و اندازه نوشته‌ها'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('فونت متن اصلی برنامه'),
+      initialDate: _entryTime,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+
+    if (date == null) {
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(
+        _entryTime,
+      ),
+    );
+
+    if (time == null) {
+      return;
+    }
+
+    setState(() {
+      _entryTime = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+
+      _durationSeconds = DateTime.now().difference(_entryTime).inSeconds;
+
+      if (_durationSeconds < 0) {
+        _durationSeconds = 0;
+      }
+    });
+  }
+
+  String _formatEntryDate() {
+    final jalali = Jalali.fromDateTime(
+      _entryTime,
+    );
+
+    final jy = jalali.year.toString().padLeft(
+          4,
+          '0',
+        );
+
+    final jm = jalali.month.toString().padLeft(
+          2,
+          '0',
+        );
+
+    final jd = jalali.day.toString().padLeft(
+          2,
+          '0',
+        );
+
+    final hh = _entryTime.hour.toString().padLeft(
+          2,
+          '0',
+        );
+
+    final mm = _entryTime.minute.toString().padLeft(
+          2,
+          '0',
+        );
+
+    return '$jy/$jm/$jd  |  $hh:$mm';
+  }
+
+  // ============================================================
+  // تصاویر
+  // ============================================================
+
+  Future<void> _pickImages() async {
+    final images = await _imagePicker.pickMultiImage(
+      imageQuality: 85,
+    );
+
+    if (images.isEmpty) {
+      return;
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    final directory = await getApplicationDocumentsDirectory();
+    final targetDirectory = Directory(p.join(directory.path, 'trade_images'));
+    await targetDirectory.create(recursive: true);
+    final copiedPaths = <String>[];
+    for (final image in images) {
+      final extension =
+          p.extension(image.path).isNotEmpty ? p.extension(image.path) : '.jpg';
+      final target = p.join(targetDirectory.path,
+          '${DateTime.now().microsecondsSinceEpoch}_${copiedPaths.length}$extension');
+      await File(image.path).copy(target);
+      copiedPaths.add(target);
+    }
+    if (!mounted) return;
+    setState(() => _imagePaths.addAll(copiedPaths));
+  }
+
+  Future<void> _replaceImage(int index) async {
+    if (index < 0 || index >= _imagePaths.length) return;
+    final image = await _imagePicker.pickImage(
+        source: ImageSource.gallery, imageQuality: 95);
+    if (image == null) return;
+    final directory = await getApplicationDocumentsDirectory();
+    final targetDirectory = Directory(p.join(directory.path, 'trade_images'));
+    await targetDirectory.create(recursive: true);
+    final extension =
+        p.extension(image.path).isNotEmpty ? p.extension(image.path) : '.jpg';
+    final target = p.join(targetDirectory.path,
+        '${DateTime.now().microsecondsSinceEpoch}_replacement$extension');
+    await File(image.path).copy(target);
+    if (!mounted) return;
+    setState(() => _imagePaths[index] = target);
+  }
+
+  void _removeImage(int index) {
+    setState(() {
+      _imagePaths.removeAt(index);
+    });
+  }
+
+  // ============================================================
+  // ذخیره معامله
+  // ============================================================
+
+  Future<void> _saveTrade({bool fromLBank = false}) async {
+    if (_saving) {
+      return;
+    }
+
+    if (!fromLBank && !_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final margin = _toDouble(
+      _marginController.text,
+    );
+
+    final leverage = _toDouble(
+      _leverageController.text,
+    );
+
+    final entry =
+        _entryPreciseValue ?? _toDoubleNullable(_entryController.text);
+    final stop = _stopPreciseValue ?? _toDoubleNullable(_stopController.text);
+    final target =
+        _targetPreciseValue ?? _toDoubleNullable(_targetController.text);
+    final exit = _toDoubleNullable(_exitController.text);
+
+    if (_exitController.text.trim().isNotEmpty &&
+        (exit == null || exit <= 0)) {
+      _showMessage('قیمت خروج (Exit Price) معتبر نیست.');
+      return;
+    }
+
+    if (margin <= 0) {
+      _showMessage(
+        'مارجین (Margin) باید بیشتر از صفر باشد.',
+      );
+      return;
+    }
+
+    if (leverage <= 0) {
+      _showMessage(
+        'اهرم (Leverage) باید بیشتر از صفر باشد.',
+      );
+      return;
+    }
+
+    if (_volume <= 0) {
+      _showMessage(
+        'حجم (Volume) باید بیشتر از صفر باشد.',
+      );
+      return;
+    }
+
+    if (entry == null || entry <= 0) {
+      _showMessage(
+        'قیمت ورود (Entry Price) معتبر نیست.',
+      );
+      return;
+    }
+
+    if (stop == null || stop <= 0) {
+      _showMessage(
+        'قیمت حد ضرر (Stop Loss) معتبر نیست.',
+      );
+      return;
+    }
+
+    if (target == null || target <= 0) {
+      _showMessage(
+        'قیمت حد سود (Take Profit) معتبر نیست.',
+      );
+      return;
+    }
+
+    if (_direction == TradeDirection.long) {
+      if (stop >= entry) {
+        _showMessage(
+          'در خرید (Long)، حد ضرر باید پایین‌تر از قیمت ورود باشد.',
+        );
+        return;
+      }
+
+      if (target <= entry) {
+        _showMessage(
+          'در خرید (Long)، حد سود باید بالاتر از قیمت ورود باشد.',
+        );
+        return;
+      }
+    } else {
+      if (stop <= entry) {
+        _showMessage(
+          'در فروش (Short)، حد ضرر باید بالاتر از قیمت ورود باشد.',
+        );
+        return;
+      }
+
+      if (target >= entry) {
+        _showMessage(
+          'در فروش (Short)، حد سود باید پایین‌تر از قیمت ورود باشد.',
+        );
+        return;
+      }
+    }
+
+    if (!fromLBank && !_validateRequiredPreTrade()) {
+      return;
+    }
+
+    if (!fromLBank && !_validateRequiredCustomFields()) {
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+    });
+
+    try {
+      final tradeId = DateTime.now().toUtc().microsecondsSinceEpoch.toString();
+
+      final symbol = _symbolController.text.trim().toUpperCase();
+      final isClosed = exit != null && exit > 0;
+      final exitTime = isClosed ? DateTime.now() : null;
+      final finalPnl = isClosed
+          ? _volume * ((_direction == TradeDirection.long
+                  ? exit! - entry
+                  : entry - exit!) /
+              entry) -
+              _tradeFee
+          : 0.0;
+      final finalRoiPercent = margin > 0 ? finalPnl / margin * 100 : 0.0;
+      final finalRiskReward = _riskValue > 0
+          ? finalPnl.abs() / _riskValue
+          : 0.0;
+      final finalDuration = isClosed
+          ? exitTime!.difference(_entryTime).inSeconds.clamp(0, 2147483647).toInt()
+          : _durationSeconds;
+
+      final trade = Trade(
+        tradeId: tradeId,
+        assetSymbol: symbol,
+        tradeDirection: _direction,
+        tradeType: _tradeType,
+        tradeStatus: isClosed ? TradeStatus.closed : TradeStatus.open,
+        tradeTimeframe: '',
+        marginMode: _marginMode,
+        marginAmount: margin,
+        leverageValue: leverage,
+        volumeAmount: _volume,
+        dollarRate: _toDouble(_dollarRateController.text),
+        feePerHundred: _toDouble(
+          _feeController.text,
+        ),
+        tradeFee: _tradeFee,
+        entryPrice: entry,
+        exitPrice: exit,
+        stopPrice: stop,
+        targetPrice: target,
+        riskDistance: _riskDistance,
+        rewardDistance: _rewardDistance,
+        riskValue: _riskValue,
+        rewardValue: _rewardValue,
+        tradeRiskReward: _rewardValue > 0
+            ? _rewardValue / (_riskValue > 0 ? _riskValue : 1)
+            : 0,
+        finalPnl: finalPnl,
+        finalRoiPercent: finalRoiPercent,
+        finalRoiDollar: finalPnl,
+        finalRiskReward: finalRiskReward,
+        maxDrawdownPricePercent: _maxDrawdownPricePercent,
+        maxDrawdownDollar: _maxDrawdownDollar,
+        maxDrawdownMarginPercent: _maxDrawdownMarginPercent,
+        durationSeconds: finalDuration,
+        entrySetup: '',
+        entryReason: '',
+        entryMotivation: '',
+        expectedScenario: '',
+        imagePaths: List<String>.from(
+          _imagePaths,
+        ),
+        entryTime: _entryTime,
+        exitTime: exitTime,
+      );
+
+      await _tradeRepository.createTrade(trade);
+      await _assetRepository.saveSymbolIfAbsent(symbol);
+      if (!_savedAssetSymbols.contains(symbol)) {
+        _savedAssetSymbols = [..._savedAssetSymbols, symbol]..sort();
+      }
+
+      if (_customValues.isNotEmpty) {
+        await _customFieldRepository.saveTradeValues(
+          tradeId,
+          _customValues,
+        );
+      }
+
+      if (_preTradeValues.isNotEmpty) {
+        await _preTradeRepository.saveTradeValues(
+          tradeId,
+          _preTradeValues,
+        );
+      }
+
+      if (!isClosed) {
+        await _createTradeAlerts(
+          tradeId: tradeId,
+          symbol: symbol,
+          target: target,
+          stop: stop,
+        );
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      String message = 'معامله با موفقیت ذخیره شد.';
+
+      if (_targetAlertEnabled || _stopAlertEnabled) {
+        message = 'معامله و هشدارهای انتخاب‌شده با موفقیت ذخیره شدند.';
+      }
+
+      _showMessage(message);
+
+      Navigator.of(context).pop(
+        trade,
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'خطا در ذخیره معامله: $error',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  // ============================================================
+  // اعتبارسنجی سوالات
+  // ============================================================
+
+  bool _validateRequiredPreTrade() {
+    for (final item in _preTradeItems) {
+      if (item['category'] == 'questions' && !_showQuestionsSection) continue;
+      if (item['category'] != 'questions' && !_showChecklistsSection) continue;
+      final category = item['category']?.toString() ?? '';
+      final folder = (item['folder_name']?.toString() ?? '').trim();
+      final collectionName = folder.isEmpty ? 'موارد قبلی' : folder;
+      final collectionKey = _preTradeCollectionKey(category, collectionName);
+      if (_preTradeCollectionVisibility[collectionKey] == false) continue;
+      final required = item['is_required'] == 1;
+
+      if (!required) {
+        continue;
+      }
+
+      final id = item['item_id'];
+
+      if (id is! int) {
+        continue;
+      }
+
+      final value = _preTradeValues[id]?.trim() ?? '';
+
+      if (value.isEmpty) {
+        _showMessage(
+          'لطفاً به موارد اجباری قبل از معامله پاسخ بده.',
+        );
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // ============================================================
+  // اعتبارسنجی فیلدهای سفارشی
+  // ============================================================
+
+  bool _validateRequiredCustomFields() {
+    for (final field in _customFields) {
+      if (!field.isRequired) {
+        continue;
+      }
+
+      final id = field.fieldId;
+
+      if (id == null) {
+        continue;
+      }
+
+      final value = _customValues[id]?.trim() ?? '';
+
+      if (value.isEmpty) {
+        _showMessage(
+          'لطفاً فیلد «${field.fieldName}» را تکمیل کن.',
+        );
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // ============================================================
+  // بخش سوالات و چک‌لیست
+  // ============================================================
+
+  Widget _buildPreTradeSection() {
+    final sections = <String, List<Map<String, dynamic>>>{
+      'questions': _preTradeItems
+          .where((item) => item['category'] == 'questions')
+          .toList(),
+      'psychology': _preTradeItems
+          .where((item) => item['category'] == 'psychology')
+          .toList(),
+      'technical': _preTradeItems
+          .where((item) => item['category'] == 'technical')
+          .toList(),
+    };
+    final titles = <String, String>{
+      'questions': 'سوالات',
+      'psychology': 'چک‌لیست‌ها',
+      'technical': 'ورود و خروج',
+    };
+    final icons = <String, IconData>{
+      'questions': Icons.quiz_outlined,
+      'psychology': Icons.psychology_outlined,
+      'technical': Icons.compare_arrows,
+    };
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final category in ['questions', 'psychology', 'technical'])
+            if ((category == 'questions' && _showQuestionsSection) ||
+                (category != 'questions' && _showChecklistsSection))
+              if (sections[category]!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(icons[category], size: 20, color: AppColors.button),
+                          const SizedBox(width: 7),
+                          Text(
+                            titles[category]!,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              List.filled(80, '·').join(),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              softWrap: false,
+                              style: TextStyle(color: AppColors.secondaryText, fontSize: 13, letterSpacing: 1),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ..._buildPreTradeCollections(sections[category]!, category),
+                    ],
+                  ),
                 ),
-                DropdownButtonFormField<String>(
-                  value: choices.contains(appFamily) ? appFamily : 'Roboto',
-                  isExpanded: true,
-                  items: choices
-                      .map((family) =>
-                          DropdownMenuItem(value: family, child: Text(family)))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) refresh(() => appFamily = value);
-                  },
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('فونت نوشته‌های ورودی'),
-                ),
-                DropdownButtonFormField<String>(
-                  value: choices.contains(inputFamily) ? inputFamily : 'Roboto',
-                  isExpanded: true,
-                  items: choices
-                      .map((family) =>
-                          DropdownMenuItem(value: family, child: Text(family)))
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) refresh(() => inputFamily = value);
-                  },
-                ),
-                const SizedBox(height: 16),
-                SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 1, label: Text('۱ پیکسل')),
-                    ButtonSegment(value: 2, label: Text('۲ پیکسل')),
-                  ],
-                  selected: {step},
-                  onSelectionChanged: (value) =>
-                      refresh(() => step = value.first),
-                ),
-                Text('اندازه متن برنامه: $app px'),
-                Slider(
-                  value: app.toDouble(),
-                  min: 8,
-                  max: 32,
-                  divisions: 24 ~/ step,
-                  onChanged: (value) => refresh(() => app =
-                      (8 + ((value.round() - 8) / step).round() * step)
-                          .clamp(8, 32)),
-                ),
-                Text('اندازه متن ورودی: $input px'),
-                Slider(
-                  value: input.toDouble(),
-                  min: 8,
-                  max: 32,
-                  divisions: 24 ~/ step,
-                  onChanged: (value) => refresh(() => input =
-                      (8 + ((value.round() - 8) / step).round() * step)
-                          .clamp(8, 32)),
-                ),
-              ],
-            ),
+        ],
+      ),
+    );
+  }
+
+  String _preTradeCollectionKey(String category, String collectionName) =>
+      '$category::$collectionName';
+
+  Future<void> _setPreTradeCollectionVisibility(
+    String key,
+    bool visible,
+  ) async {
+    setState(() => _preTradeCollectionVisibility[key] = visible);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _preTradeCollectionVisibilityKey,
+      jsonEncode(_preTradeCollectionVisibility),
+    );
+  }
+
+  List<Widget> _buildPreTradeCollections(
+    List<Map<String, dynamic>> items,
+    String category,
+  ) {
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final item in items) {
+      final collection = (item['folder_name']?.toString() ?? '').trim();
+      final title = collection.isEmpty ? 'موارد قبلی' : collection;
+      (grouped[title] ??= []).add(item);
+    }
+
+    final widgets = <Widget>[];
+    for (final entry in grouped.entries) {
+      final key = _preTradeCollectionKey(category, entry.key);
+      final visible = _preTradeCollectionVisibility[key] ?? true;
+      widgets.add(
+        CheckboxListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(
+            entry.key,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           ),
+          value: visible,
+          onChanged: (value) => _setPreTradeCollectionVisibility(
+            key,
+            value ?? false,
+          ),
+        ),
+      );
+      if (visible) {
+        widgets.addAll(entry.value.map(_buildPreTradeItem));
+      }
+    }
+    return widgets;
+  }
+
+  Widget _buildOptionalSectionToggles() {
+    Widget toggle(String title, bool value, ValueChanged<bool?> onChanged) =>
+        SizedBox(
+            width: 175,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(title, style: const TextStyle(fontSize: 12)),
+              value: value,
+              onChanged: onChanged,
+            ));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('نمایش بخش‌های اختیاری',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 0, children: [
+            toggle('سؤالات', _showQuestionsSection,
+                (v) => setState(() => _showQuestionsSection = v ?? false)),
+            toggle('چک‌لیست‌ها', _showChecklistsSection,
+                (v) => setState(() => _showChecklistsSection = v ?? false)),
+            toggle('سایت‌ها', _showWebsitesSection,
+                (v) => setState(() => _showWebsitesSection = v ?? false)),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildPreTradeItem(Map<String, dynamic> item) {
+    final id = item['item_id'];
+    if (id is! int) return const SizedBox.shrink();
+    final title = item['item_title']?.toString() ?? '';
+    final required = item['is_required'] == 1;
+    final mode = item['display_mode']?.toString() ?? 'box';
+    final label = required ? '$title *' : title;
+
+    final type = item['item_type']?.toString() ?? '';
+    final legacyMode = mode != 'box' && mode != 'choice';
+    if (mode == 'box' || (legacyMode && type == 'question')) {
+      final controller = _preTradeControllers.putIfAbsent(
+          id, () => TextEditingController(text: _preTradeValues[id] ?? ''));
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: TextField(
+          controller: controller,
+          maxLines: 3,
+          onChanged: (value) => _preTradeValues[id] = value,
+          decoration: _inputDecoration(label: label),
+        ),
+      );
+    }
+
+    final value = _preTradeValues[id] ?? '';
+    if (type == 'question') {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+          RadioListTile<String>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('بله'),
+              value: 'yes',
+              groupValue: value.isEmpty ? null : value,
+              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? '')),
+          RadioListTile<String>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('خیر'),
+              value: 'no',
+              groupValue: value.isEmpty ? null : value,
+              onChanged: (v) => setState(() => _preTradeValues[id] = v ?? '')),
+        ]),
+      );
+    }
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      value: value == 'yes',
+      title: Text(label),
+      onChanged: (checked) =>
+          setState(() => _preTradeValues[id] = checked == true ? 'yes' : ''),
+    );
+  }
+
+  // ============================================================
+  // فیلدهای سفارشی
+  // ============================================================
+
+  Widget _buildCustomFieldsSection() {
+    if (_customFields.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final Map<String, List<CustomField>> groupedFields = {};
+
+    for (final field in _customFields) {
+      final category =
+          field.category.trim().isEmpty ? 'عمومی' : field.category.trim();
+
+      groupedFields.putIfAbsent(
+        category,
+        () => <CustomField>[],
+      );
+
+      groupedFields[category]!.add(field);
+    }
+
+    return _buildSection(
+      title: 'فیلدهای سفارشی (Custom Fields)',
+      icon: Icons.tune,
+      children: [
+        for (final entry in groupedFields.entries)
+          _buildCustomFieldCategory(
+            category: entry.key,
+            fields: entry.value,
+          ),
+      ],
+    );
+  }
+
+  // ZIP / DOCX backup and custom typography
+  Future<void> _loadNoteDisplaySettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final size = prefs.getDouble('trade_notes_font_size') ?? 14;
+    final fontPath = prefs.getString('trade_notes_custom_font_path');
+    String? loadedPath;
+    if (fontPath != null && await File(fontPath).exists()) {
+      try {
+        final bytes = await File(fontPath).readAsBytes();
+        await (services.FontLoader(_customNoteFontFamily)
+              ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes))))
+            .load();
+        loadedPath = fontPath;
+      } catch (error) {
+        debugPrint('Custom font load failed: $error');
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _noteFontSize = size.clamp(8.0, 32.0).toDouble();
+      _customNoteFontPath = loadedPath;
+    });
+  }
+
+  Future<void> _showNoteFontSettings() async {
+    var size = _noteFontSize;
+    final selected = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('تنظیم فونت یادداشت‌ها'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('اندازه نوشته: ${size.round()} px'),
+            Slider(
+              min: 8,
+              max: 32,
+              divisions: 24,
+              value: size,
+              label: '${size.round()} px',
+              onChanged: (value) => setDialogState(() => size = value),
+            ),
+            const Text('اندازه از ۸ تا ۳۲ پیکسل، با گام یک‌واحدی'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _pickCustomNoteFont();
+              },
+              icon: const Icon(Icons.font_download_outlined),
+              label: const Text('افزودن فونت TTF / OTF'),
+            ),
+            if (_customNoteFontPath != null)
+              Text(p.basename(_customNoteFontPath!),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('انصراف'),
-            ),
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('لغو')),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('ذخیره'),
-            ),
+                onPressed: () => Navigator.pop(dialogContext, size),
+                child: const Text('ذخیره')),
           ],
         ),
       ),
     );
-    if (result != true) return;
-    await NotesAppearanceSettings.setFonts(
-      NotesAppearanceSettings.fonts.value.copyWith(
-        appFontFamily: appFamily,
-        inputFontFamily: inputFamily,
-        appTextSize: app.toDouble(),
-        inputTextSize: input.toDouble(),
-      ),
-    );
-  }
-
-  Future<void> _createFolder() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('پوشه جدید'),
-                content: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textDirection: TextDirection.rtl,
-                    decoration: const InputDecoration(hintText: 'نام پوشه')),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('انصراف')),
-                  FilledButton(
-                      onPressed: () =>
-                          Navigator.pop(ctx, controller.text.trim()),
-                      child: const Text('ایجاد'))
-                ]));
-    controller.dispose();
-    if (name == null || name.isEmpty) return;
-    if (_childrenOf(_currentFolderId)
-        .any((f) => f.name.toLowerCase() == name.toLowerCase())) {
-      _message('پوشه‌ای با این نام در این مسیر وجود دارد.');
-      return;
-    }
-    _folders.add(NoteFolder(id: _id(), name: name, parentId: _currentFolderId));
-    await _persist();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _renameFolder(NoteFolder folder) async {
-    final controller = TextEditingController(text: folder.name);
-    final name = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('تغییر نام پوشه'),
-                content: TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textDirection: TextDirection.rtl),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('انصراف')),
-                  FilledButton(
-                      onPressed: () =>
-                          Navigator.pop(ctx, controller.text.trim()),
-                      child: const Text('ذخیره'))
-                ]));
-    controller.dispose();
-    if (name == null || name.isEmpty) return;
-    folderIndexReplace(folder, name);
-    await _persist();
-    if (mounted) setState(() {});
-  }
-
-  void folderIndexReplace(NoteFolder folder, String name) {
-    final i = _folders.indexWhere((f) => f.id == folder.id);
-    if (i >= 0)
-      _folders[i] =
-          NoteFolder(id: folder.id, name: name, parentId: folder.parentId);
-  }
-
-  Future<void> _deleteFolder(NoteFolder folder) async {
-    final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('حذف پوشه'),
-                content: Text(
-                    'پوشه «${folder.name}» حذف شود؟ یادداشت‌ها و زیرپوشه‌ها به سطح پوشه والد منتقل می‌شوند.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('انصراف')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('حذف'))
-                ]));
-    if (ok != true) return;
-    for (var i = 0; i < _notes.length; i++) {
-      if (_notes[i].folderId == folder.id) {
-        final n = _notes[i];
-        _notes[i] = NoteItem(
-            id: n.id,
-            title: n.title,
-            blocks: n.blocks,
-            createdAt: n.createdAt,
-            updatedAt: n.updatedAt,
-            folderId: folder.parentId,
-            themeId: n.themeId);
-      }
-    }
-    for (var i = 0; i < _folders.length; i++) {
-      final f = _folders[i];
-      if (f.parentId == folder.id)
-        _folders[i] =
-            NoteFolder(id: f.id, name: f.name, parentId: folder.parentId);
-    }
-    _folders.removeWhere((f) => f.id == folder.id);
-    if (_currentFolderId == folder.id) _currentFolderId = folder.parentId;
-    await _persist();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _moveNote(NoteItem note) async {
-    final selected = await showDialog<String?>(
-        context: context,
-        builder: (ctx) {
-          String? value = note.folderId;
-          return StatefulBuilder(
-              builder: (ctx, refresh) => AlertDialog(
-                      title: const Text('انتقال یادداشت'),
-                      content: SizedBox(
-                          width: double.maxFinite,
-                          child: DropdownButtonFormField<String?>(
-                              value: value,
-                              isExpanded: true,
-                              decoration:
-                                  const InputDecoration(labelText: 'مقصد'),
-                              items: [
-                                const DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text('یادداشت‌های من (بدون پوشه)')),
-                                ..._folders.map((f) =>
-                                    DropdownMenuItem<String?>(
-                                        value: f.id,
-                                        child: Text(_folderPath(f.id))))
-                              ],
-                              onChanged: (v) => refresh(() => value = v))),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: const Text('انصراف')),
-                        FilledButton(
-                            onPressed: () =>
-                                Navigator.pop(ctx, value ?? '__root__'),
-                            child: const Text('انتقال'))
-                      ]));
-        });
     if (selected == null) return;
-    final target = selected == '__root__' ? null : selected;
-    final i = _notes.indexWhere((n) => n.id == note.id);
-    if (i >= 0) {
-      _notes[i] = NoteItem(
-          id: note.id,
-          title: note.title,
-          blocks: note.blocks,
-          createdAt: note.createdAt,
-          updatedAt: DateTime.now(),
-          folderId: target,
-          themeId: note.themeId);
-      await _persist();
-      if (mounted) setState(() {});
-    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('trade_notes_font_size', selected);
+    if (mounted) setState(() => _noteFontSize = selected);
   }
 
-  void _message(String s) {
-    if (mounted)
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
-  }
-
-  void _newText({String value = ''}) {
-    _draft.add(NoteBlock('text', value));
-    _textControllers.add(TextEditingController(text: value));
-    _focusNodes.add(FocusNode());
-    _activeText = _textControllers.length - 1;
-  }
-
-  void _startNew() {
-    _disposeTextFields();
-    _draft.clear();
-    _draftBlockKeys.clear();
-    _newText();
-    _draftBlockKeys.add(GlobalKey());
-    _title.clear();
-    _editingId = _id();
-    _themeId = NotesAppearanceSettings.randomThemeId();
-    _created = DateTime.now();
-    _editingFolderId = _currentFolderId;
-    setState(() => _editing = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _focusNodes.isNotEmpty) _focusNodes[0].requestFocus();
-    });
-  }
-
-  void _edit(NoteItem note,
-      {String? searchTerm, int? matchBlockIndex, int? matchOffset}) {
-    _disposeTextFields();
-    _draft.clear();
-    _draftBlockKeys.clear();
-    _title.text = note.title;
-    _editingId = note.id;
-    _themeId = note.themeId ?? NotesAppearanceSettings.randomThemeId();
-    _created = note.createdAt;
-    _editingFolderId = note.folderId;
-    var targetBlock = matchBlockIndex == -1 ? -2 : -1;
-    var targetOffset = matchOffset ?? 0;
-    final query = (searchTerm ?? '').trim();
-    for (var i = 0; i < note.blocks.length; i++) {
-      final b = note.blocks[i];
-      _draft.add(b);
-      _draftBlockKeys.add(GlobalKey());
-      if (b.type == 'text') {
-        _textControllers.add(TextEditingController(text: b.value));
-        _focusNodes.add(FocusNode());
-        if (matchBlockIndex == i && matchOffset != null) {
-          targetBlock = i;
-          targetOffset = matchOffset;
-        } else if (matchBlockIndex == null &&
-            targetBlock < 0 &&
-            query.isNotEmpty) {
-          final found = b.value.toLowerCase().indexOf(query.toLowerCase());
-          if (found >= 0) {
-            targetBlock = i;
-            targetOffset = found;
-          }
-        }
-      }
-    }
-    if (targetBlock < 0 &&
-        query.isNotEmpty &&
-        note.title.toLowerCase().contains(query.toLowerCase())) {
-      targetBlock = -2;
-      targetOffset = note.title.toLowerCase().indexOf(query.toLowerCase());
-    }
-    if (_textControllers.isEmpty) _newText();
-    if (_draftBlockKeys.length < _draft.length)
-      _draftBlockKeys.addAll(List.generate(
-          _draft.length - _draftBlockKeys.length, (_) => GlobalKey()));
-    _activeText = _textControllers.length - 1;
-    setState(() => _editing = true);
-    if (targetBlock == -2) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final end =
-            (targetOffset + query.length).clamp(0, _title.text.length).toInt();
-        _title.selection = TextSelection(
-            baseOffset: targetOffset.clamp(0, _title.text.length).toInt(),
-            extentOffset: end);
-      });
-    }
-    if (targetBlock >= 0) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted || targetBlock >= _draftBlockKeys.length) return;
-        final key = _draftBlockKeys[targetBlock];
-        final ctx = key.currentContext;
-        if (ctx != null)
-          await Scrollable.ensureVisible(ctx,
-              alignment: .35,
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeInOut);
-        var ti = 0;
-        for (var i = 0; i < targetBlock; i++) {
-          if (_draft[i].type == 'text') ti++;
-        }
-        if (ti < _textControllers.length && mounted) {
-          final c = _textControllers[ti];
-          final end =
-              (targetOffset + query.length).clamp(0, c.text.length).toInt();
-          c.selection = TextSelection(
-              baseOffset: targetOffset.clamp(0, c.text.length).toInt(),
-              extentOffset: end);
-          _activeText = ti;
-          _focusNodes[ti].requestFocus();
-        }
-      });
-    }
-  }
-
-  int _draftIndexForText(int textIndex) {
-    var n = 0;
-    for (var i = 0; i < _draft.length; i++) {
-      if (_draft[i].type == 'text') {
-        if (n == textIndex) return i;
-        n++;
-      }
-    }
-    return _draft.length;
-  }
-
-  Future<void> _addImage() async {
+  Future<void> _pickCustomNoteFont() async {
     try {
-      final picked = await _picker.pickImage(
-          source: ImageSource.gallery, imageQuality: 95);
-      if (picked == null) return;
-      final dir = await _dir();
-      final dest = p.join(dir.path,
-          'image_${_id()}${p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path)}');
-      await File(picked.path).copy(dest);
-      final ti = _activeText.clamp(0, _textControllers.length - 1);
-      final controller = _textControllers[ti];
-      final sel = controller.selection;
-      final start = sel.isValid
-          ? sel.start.clamp(0, controller.text.length).toInt()
-          : controller.text.length;
-      final end = sel.isValid
-          ? sel.end.clamp(start, controller.text.length).toInt()
-          : start;
-      final before = controller.text.substring(0, start),
-          after = controller.text.substring(end);
-      controller.text = before;
-      controller.selection = TextSelection.collapsed(offset: before.length);
-      final at = _draftIndexForText(ti);
-      _draft.insert(at + 1, NoteBlock('image', dest));
-      _draftBlockKeys.insert(at + 1, GlobalKey());
-      final afterIndex = ti + 1;
-      _textControllers.insert(afterIndex, TextEditingController(text: after));
-      _focusNodes.insert(afterIndex, FocusNode());
-      _draft.insert(at + 2, NoteBlock('text', after));
-      _draftBlockKeys.insert(at + 2, GlobalKey());
-      _activeText = afterIndex;
-      if (mounted) setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusNodes[afterIndex].requestFocus();
-      });
-    } catch (e) {
-      _message('افزودن تصویر ناموفق بود: $e');
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['ttf', 'otf'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final picked = result.files.single;
+      final bytes = picked.bytes ??
+          (picked.path == null ? null : await File(picked.path!).readAsBytes());
+      if (bytes == null || bytes.isEmpty)
+        throw Exception('فایل فونت خالی است.');
+      final docs = await getApplicationDocumentsDirectory();
+      final folder = Directory(p.join(docs.path, 'custom_fonts'));
+      await folder.create(recursive: true);
+      final ext = p.extension(picked.name).toLowerCase();
+      final target = p.join(folder.path,
+          'notes_font_${DateTime.now().millisecondsSinceEpoch}$ext');
+      await File(target).writeAsBytes(bytes, flush: true);
+      await (services.FontLoader(_customNoteFontFamily)
+            ..addFont(Future<ByteData>.value(ByteData.sublistView(bytes))))
+          .load();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('trade_notes_custom_font_path', target);
+      if (!mounted) return;
+      setState(() => _customNoteFontPath = target);
+      _showMessage('فونت سفارشی اضافه شد.');
+    } catch (error) {
+      _showMessage('خطا در افزودن فونت: $error');
     }
   }
 
-  Future<void> _shareImageFile(String path) async {
+  Future<void> _exportNotesZip() async {
+    if (_noteTransferInProgress) return;
+    setState(() => _noteTransferInProgress = true);
     try {
-      if (!await File(path).exists()) throw StateError('فایل تصویر پیدا نشد');
-      await Share.shareXFiles([XFile(path, mimeType: 'image/png')],
-          text: 'تصویر یادداشت');
-    } catch (e) {
-      _message('ذخیره تصویر ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _drawOnImage(int blockIndex) async {
-    final path = _draft[blockIndex].value;
-    final paintKey = GlobalKey();
-    final strokes = <_DrawingStroke>[];
-    final currentPoints = <Offset>[];
-    var hue = 0.0;
-    var thickness = 4.0;
-    var eraser = false;
-
-    // Decode the source dimensions first so the drawing surface can use the
-    // exact same aspect ratio as the image (without a scrolling/zooming parent).
-    final sourceBytes = await File(path).readAsBytes();
-    final codec = await ui.instantiateImageCodec(sourceBytes);
-    final frame = await codec.getNextFrame();
-    final sourceImage = frame.image;
-    final imageWidth = sourceImage.width.toDouble();
-    final imageHeight = sourceImage.height.toDouble();
-    sourceImage.dispose();
-    codec.dispose();
-
-    if (!mounted) return;
-    final screen = MediaQuery.sizeOf(context);
-    final maxCanvasWidth = screen.width * .88;
-    final maxCanvasHeight = screen.height * .55;
-    final scale =
-        math.min(maxCanvasWidth / imageWidth, maxCanvasHeight / imageHeight);
-    final canvasWidth = imageWidth * scale;
-    final canvasHeight = imageHeight * scale;
-
-    final saved = await showDialog<Uint8List>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
-        final ink = HSVColor.fromAHSV(1, hue, 1, 1).toColor();
-        void finishStroke() {
-          if (currentPoints.isNotEmpty) {
-            strokes.add(_DrawingStroke(
-              List<Offset>.from(currentPoints),
-              eraser ? Colors.transparent : ink,
-              thickness,
-              eraser,
-            ));
-            currentPoints.clear();
-          }
-        }
-
-        Future<void> shareDrawing() async {
-          try {
-            finishStroke();
-            final boundary = paintKey.currentContext!.findRenderObject()
-                as RenderRepaintBoundary;
-            final rendered = await boundary.toImage(
-                pixelRatio: math.min(3.0, imageWidth / canvasWidth));
-            final data =
-                await rendered.toByteData(format: ui.ImageByteFormat.png);
-            rendered.dispose();
-            if (data == null) throw StateError('ساخت تصویر ناموفق بود');
-            final temp = await getTemporaryDirectory();
-            final file = File(p.join(temp.path,
-                'drawing_export_${DateTime.now().microsecondsSinceEpoch}.png'));
-            await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
-            await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')],
-                text: 'تصویر نقاشی‌شده');
-          } catch (e) {
-            if (ctx.mounted)
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(content: Text('خروجی تصویر ناموفق بود: $e')));
-          }
-        }
-
-        return Dialog(
-          insetPadding: const EdgeInsets.all(12),
-          child: SizedBox(
-            width: screen.width * .92,
-            height: screen.height * .88,
-            child: Column(
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 12, 12, 4),
-                  child: Text('نقاشی روی تصویر',
-                      textDirection: TextDirection.rtl,
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-                // This canvas has a fixed size and is deliberately NOT inside
-                // SingleChildScrollView or InteractiveViewer. Touch drags are
-                // therefore consumed only by the drawing surface.
-                Expanded(
-                  child: Center(
-                    child: RepaintBoundary(
-                      key: paintKey,
-                      child: SizedBox(
-                        width: canvasWidth,
-                        height: canvasHeight,
-                        child: ClipRect(
-                          child: InteractiveViewer(
-                            minScale: 1,
-                            maxScale: 5,
-                            panEnabled: true,
-                            scaleEnabled: true,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Image.file(File(path),
-                                    fit: BoxFit.fill,
-                                    filterQuality: FilterQuality.high),
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onPanStart: (details) => refresh(() {
-                                    currentPoints
-                                      ..clear()
-                                      ..add(details.localPosition);
-                                  }),
-                                  onPanUpdate: (details) => refresh(() {
-                                    currentPoints.add(Offset(
-                                      details.localPosition.dx
-                                          .clamp(0.0, canvasWidth)
-                                          .toDouble(),
-                                      details.localPosition.dy
-                                          .clamp(0.0, canvasHeight)
-                                          .toDouble(),
-                                    ));
-                                  }),
-                                  onPanEnd: (_) => refresh(finishStroke),
-                                  child: CustomPaint(
-                                    painter: _InkPainter(
-                                        strokes,
-                                        currentPoints,
-                                        eraser ? Colors.transparent : ink,
-                                        thickness,
-                                        eraser),
-                                    size: Size(canvasWidth, canvasHeight),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      ChoiceChip(
-                          label: const Text('قلم'),
-                          selected: !eraser,
-                          onSelected: (_) => refresh(() => eraser = false)),
-                      ChoiceChip(
-                          label: const Text('پاک‌کن'),
-                          selected: eraser,
-                          onSelected: (_) => refresh(() => eraser = true)),
-                      IconButton(
-                          tooltip: 'واگرد',
-                          onPressed: strokes.isEmpty
-                              ? null
-                              : () => refresh(strokes.removeLast),
-                          icon: const Icon(Icons.undo)),
-                      IconButton(
-                          tooltip: 'پاک کردن همه',
-                          onPressed: strokes.isEmpty
-                              ? null
-                              : () => refresh(strokes.clear),
-                          icon: const Icon(Icons.delete_sweep_outlined)),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(children: [
-                    const Text('رنگ'),
-                    Expanded(
-                        child: Slider(
-                            value: hue,
-                            min: 0,
-                            max: 360,
-                            onChanged: (v) => refresh(() {
-                                  hue = v;
-                                  eraser = false;
-                                }))),
-                    Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                            color: ink,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.grey))),
-                  ]),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(children: [
-                    const Text('ضخامت'),
-                    Expanded(
-                        child: Slider(
-                            value: thickness,
-                            min: 1,
-                            max: 24,
-                            onChanged: (v) => refresh(() => thickness = v))),
-                    Text(thickness.toStringAsFixed(0)),
-                  ]),
-                ),
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('انصراف')),
-                      TextButton.icon(
-                          onPressed: shareDrawing,
-                          icon: const Icon(Icons.download),
-                          label: const Text('خروجی تصویر')),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                          onPressed: () async {
-                            finishStroke();
-                            try {
-                              final boundary = paintKey.currentContext!
-                                  .findRenderObject() as RenderRepaintBoundary;
-                              final pixelRatio =
-                                  math.min(3.0, imageWidth / canvasWidth);
-                              final rendered = await boundary.toImage(
-                                  pixelRatio: pixelRatio);
-                              final data = await rendered.toByteData(
-                                  format: ui.ImageByteFormat.png);
-                              rendered.dispose();
-                              if (data != null && ctx.mounted) {
-                                Navigator.pop(ctx, data.buffer.asUint8List());
-                              }
-                            } catch (e) {
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
-                                    content:
-                                        Text('ذخیره تصویر ناموفق بود: $e')));
-                              }
-                            }
-                          },
-                          child: const Text('ذخیره تصویر')),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }),
-    );
-    if (saved == null) return;
-    final dir = await _dir();
-    final output = p.join(dir.path, 'drawn_${_id()}.png');
-    await File(output).writeAsBytes(saved, flush: true);
-    if (!mounted) return;
-    setState(() => _draft[blockIndex] = NoteBlock('image', output));
-  }
-
-  Future<void> _toggleRecording() async {
-    try {
-      if (_recording) {
-        final path = await _recorder.stop();
-        if (path != null) {
-          final insertAt = _draftIndexForText(_activeText) + 1;
-          _draft.insert(insertAt, NoteBlock('audio', path));
-          _draftBlockKeys.insert(insertAt, GlobalKey());
-          if (insertAt == _draft.length - 1 || _draft.last.type != 'text') {
-            _draft.add(const NoteBlock('text', ''));
-            _draftBlockKeys.add(GlobalKey());
-            _textControllers.add(TextEditingController());
-            _focusNodes.add(FocusNode());
-          }
-          if (mounted) setState(() => _recording = false);
-        } else if (mounted) setState(() => _recording = false);
-        return;
-      }
-      if (!await _recorder.hasPermission()) {
-        _message('دسترسی میکروفون داده نشده است.');
-        return;
-      }
-      final dir = await _dir();
-      final path = p.join(dir.path, 'voice_${_id()}.m4a');
-      await _recorder.start(
-          const RecordConfig(
-              encoder: AudioEncoder.aacLc, bitRate: 128000, sampleRate: 44100),
-          path: path);
-      if (mounted) setState(() => _recording = true);
-    } catch (e) {
-      if (mounted) setState(() => _recording = false);
-      _message('ضبط ویس ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _play(String path) async {
-    try {
-      if (_playing == path) {
-        await _player.stop();
-        setState(() => _playing = null);
-      } else {
-        await _player.stop();
-        await _player.play(DeviceFileSource(path));
-        setState(() => _playing = path);
-        _player.onPlayerComplete.listen((_) {
-          if (mounted) setState(() => _playing = null);
-        });
-      }
-    } catch (e) {
-      _message('پخش ویس ناموفق بود: $e');
-    }
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    final title = _title.text.trim();
-    final blocks = <NoteBlock>[];
-    var ti = 0;
-    for (final b in _draft) {
-      if (b.type == 'text') {
-        blocks.add(NoteBlock('text', _textControllers[ti++].text));
-      } else {
-        blocks.add(b);
-      }
-    }
-    if (title.isEmpty && blocks.every((b) => b.value.trim().isEmpty)) {
-      _message('یادداشت خالی است.');
-      return;
-    }
-    setState(() => _saving = true);
-    try {
-      final now = DateTime.now();
-      final note = NoteItem(
-          id: _editingId ?? _id(),
-          title: title.isEmpty ? 'بدون عنوان' : title,
-          blocks: blocks,
-          createdAt: _created ?? now,
-          updatedAt: now,
-          folderId: _editingFolderId,
-          themeId: _themeId);
-      final i = _notes.indexWhere((n) => n.id == note.id);
-      if (i < 0) {
-        _notes.add(note);
-      } else {
-        _notes[i] = note;
-      }
-      _notes.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      await _persist();
-      if (mounted)
-        setState(() {
-          _editing = false;
-          _editingId = null;
-        });
-      _message('یادداشت ذخیره شد.');
-    } catch (e) {
-      _message('ذخیره یادداشت ناموفق بود: $e');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _delete(NoteItem note) async {
-    _notes.removeWhere((n) => n.id == note.id);
-    await _persist();
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _exportNoteZip(NoteItem note) async {
-    try {
+      final notes = await _tradeNoteRepository.getAllNotes();
       final archive = Archive();
-      final blocks = <Map<String, dynamic>>[];
-      var index = 0;
-      for (final block in note.blocks) {
-        var value = block.value;
-        if ((block.type == 'image' || block.type == 'audio') &&
-            await File(value).exists()) {
-          final name = 'media/${index++}${p.extension(value)}';
-          final bytes = await File(value).readAsBytes();
-          archive.addFile(ArchiveFile(name, bytes.length, bytes));
-          value = name;
+      final exported = <Map<String, dynamic>>[];
+      for (final raw in notes) {
+        final note = Map<String, dynamic>.from(raw);
+        final id = note['id'] is num ? (note['id'] as num).toInt() : 0;
+        note['export_subject_names'] =
+            id > 0 ? await _tradeNoteRepository.getSubjectNamesForNote(id) : [];
+        note['export_tag_names'] =
+            id > 0 ? await _tradeNoteRepository.getTagNamesForNote(id) : [];
+        final mediaManifest = <Map<String, dynamic>>[];
+        if (id > 0) {
+          final media = await _tradeNoteRepository.getMediaForNote(id);
+          for (var i = 0; i < media.length; i++) {
+            final item = media[i];
+            final path = item['file_path']?.toString() ?? '';
+            final source = File(path);
+            if (!await source.exists()) continue;
+            final archivePath = 'media/$id/${i}_${p.basename(path)}';
+            final data = await source.readAsBytes();
+            archive.addFile(ArchiveFile(archivePath, data.length, data));
+            mediaManifest.add({
+              'archive_path': archivePath,
+              'media_type': item['media_type']?.toString() ?? 'image',
+              'file_name': item['file_name']?.toString() ?? p.basename(path),
+              'media_order': item['media_order'] ?? i,
+            });
+          }
         }
-        blocks.add({'type': block.type, 'value': value});
+        note['export_media'] = mediaManifest;
+        exported.add(note);
       }
-      final data = note.toJson()..['blocks'] = blocks;
       final jsonBytes = utf8.encode(jsonEncode({
-        'format': 'portfolio_notes_backup',
-        'notes': [data],
-        'folders': const []
+        'format': 'portfolio_trade_notes',
+        'version': 1,
+        'notes': exported,
       }));
-      archive.addFile(ArchiveFile('backup.json', jsonBytes.length, jsonBytes));
-      final bytes = ZipEncoder().encode(archive);
-      if (bytes == null) throw StateError('ZIP error');
+      archive.addFile(ArchiveFile('notes.json', jsonBytes.length, jsonBytes));
+      final zipped = ZipEncoder().encode(archive);
+      if (zipped == null) throw Exception('ساخت ZIP ناموفق بود.');
       final temp = await getTemporaryDirectory();
-      final file = File(p.join(temp.path, 'note_${note.id}.zip'));
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles([XFile(file.path)],
-          text: 'خروجی ZIP یادداشت ${note.title}');
-    } catch (e) {
-      _message('خروجی ZIP ناموفق بود: $e');
+      final output = File(p.join(temp.path,
+          'trade_notes_backup_${DateTime.now().millisecondsSinceEpoch}.zip'));
+      await output.writeAsBytes(zipped, flush: true);
+      await Share.shareXFiles([XFile(output.path)],
+          text: 'پشتیبان یادداشت‌های معاملاتی');
+      _showMessage('فایل ZIP آماده شد.');
+    } catch (error) {
+      _showMessage('خطا در خروجی ZIP: $error');
+    } finally {
+      if (mounted) setState(() => _noteTransferInProgress = false);
     }
   }
 
-  String _xml(String s) => s
+  Future<void> _importNotesZip() async {
+    if (_noteTransferInProgress) return;
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        withData: true,
+      );
+      if (selection == null || selection.files.isEmpty) return;
+      setState(() => _noteTransferInProgress = true);
+      final picked = selection.files.single;
+      final bytes = picked.bytes ??
+          (picked.path == null ? null : await File(picked.path!).readAsBytes());
+      if (bytes == null) throw Exception('خواندن فایل ممکن نشد.');
+      final archive = ZipDecoder().decodeBytes(bytes);
+      ArchiveFile? lookup(String name) {
+        for (final entry in archive.files) {
+          if (entry.name == name) return entry;
+        }
+        return null;
+      }
+
+      final manifest = lookup('notes.json');
+      if (manifest == null) throw Exception('این ZIP پشتیبان یادداشت نیست.');
+      final data = jsonDecode(utf8.decode(manifest.content as List<int>));
+      if (data is! Map ||
+          data['format'] != 'portfolio_trade_notes' ||
+          data['notes'] is! List) throw Exception('ساختار ZIP معتبر نیست.');
+      final docs = await getApplicationDocumentsDirectory();
+      final mediaDir = Directory(p.join(docs.path, 'imported_note_media'));
+      await mediaDir.create(recursive: true);
+      var count = 0;
+      for (final raw in data['notes'] as List) {
+        if (raw is! Map) continue;
+        final note = Map<String, dynamic>.from(raw);
+        final newId = await _tradeNoteRepository.createNote(
+          title: note['title']?.toString() ?? 'یادداشت واردشده',
+          content: note['content']?.toString() ?? '',
+          subject: note['subject']?.toString(),
+          noteType: note['note_type']?.toString(),
+          assetSymbol: note['asset_symbol']?.toString(),
+          source: note['source']?.toString(),
+          sourceFileName: note['source_file_name']?.toString(),
+        );
+        final subjectIds = <int>[];
+        for (final rawName in (note['export_subject_names'] as List? ?? [])) {
+          final name = rawName.toString().trim();
+          if (name.isEmpty) continue;
+          var subjects = await _noteSubjectRepository.getAllSubjects();
+          var match = subjects.where((row) =>
+              (row['subject_name']?.toString() ?? '').toLowerCase() ==
+              name.toLowerCase());
+          if (match.isEmpty) {
+            try {
+              await _noteSubjectRepository.createSubject(name: name);
+            } catch (_) {}
+            subjects = await _noteSubjectRepository.getAllSubjects();
+            match = subjects.where((row) =>
+                (row['subject_name']?.toString() ?? '').toLowerCase() ==
+                name.toLowerCase());
+          }
+          if (match.isNotEmpty)
+            subjectIds.add((match.first['subject_id'] as num).toInt());
+        }
+        if (subjectIds.isNotEmpty) {
+          await _tradeNoteRepository.setNoteSubjects(newId, subjectIds);
+        }
+        final tagIds = <int>[];
+        for (final rawName in (note['export_tag_names'] as List? ?? [])) {
+          final name = rawName.toString().trim();
+          if (name.isEmpty) continue;
+          final tagId = await _noteTagRepository.createTag(name);
+          tagIds.add(tagId);
+        }
+        if (tagIds.isNotEmpty) {
+          await _tradeNoteRepository.setNoteTags(newId, tagIds);
+        }
+        for (final rawMedia in (note['export_media'] as List? ?? [])) {
+          if (rawMedia is! Map) continue;
+          final archivePath = rawMedia['archive_path']?.toString() ?? '';
+          final entry = lookup(archivePath);
+          if (entry == null) continue;
+          final name =
+              p.basename(rawMedia['file_name']?.toString() ?? 'attachment');
+          final target = File(p.join(mediaDir.path,
+              '${newId}_${DateTime.now().microsecondsSinceEpoch}_$name'));
+          await target.writeAsBytes(entry.content as List<int>, flush: true);
+          await _tradeNoteRepository.addMedia(
+            noteId: newId,
+            mediaType: rawMedia['media_type']?.toString() == 'audio'
+                ? 'audio'
+                : 'image',
+            filePath: target.path,
+            fileName: name,
+            mediaOrder: (rawMedia['media_order'] as num?)?.toInt(),
+          );
+        }
+        count++;
+      }
+      await _loadTradeNotes();
+      _showMessage('$count یادداشت از ZIP وارد شد.');
+    } catch (error) {
+      _showMessage('خطا در ورود ZIP: $error');
+    } finally {
+      if (mounted) setState(() => _noteTransferInProgress = false);
+    }
+  }
+
+  String _xmlEscape(String value) => value
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;')
       .replaceAll("'", '&apos;');
-  Future<void> _exportDocx(NoteItem note) async {
+
+  Future<void> _exportNotesDocx() async {
+    if (_noteTransferInProgress) return;
+    setState(() => _noteTransferInProgress = true);
     try {
-      final archive = Archive();
-      final relationships = <String>[];
-      final media = <String, Uint8List>{};
-      final contentTypes = <String>{};
-      var rel = 1;
+      final notes = await _tradeNoteRepository.getAllNotes();
       final body = StringBuffer();
-      body.write(
-          '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${_xml(note.title)}</w:t></w:r></w:p>');
-      for (final b in note.blocks) {
-        if (b.type == 'text') {
-          for (final line in b.value.split('\n')) {
-            body.write(
-                '<w:p><w:r><w:t xml:space="preserve">${_xml(line)}</w:t></w:r></w:p>');
-          }
-        } else if (b.type == 'image' && await File(b.value).exists()) {
-          final ext =
-              p.extension(b.value).toLowerCase() == '.png' ? 'png' : 'jpg';
-          final name = 'image${media.length + 1}.$ext';
-          final rid = 'rId${rel++}';
-          media[name] = await File(b.value).readAsBytes();
-          contentTypes.add(ext);
-          relationships.add(
-              '<Relationship Id="$rid" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/$name"/>');
+      for (final note in notes) {
+        body.write(
+            '<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">${_xmlEscape(note['title']?.toString() ?? 'بدون عنوان')}</w:t></w:r></w:p>');
+        for (final line
+            in (note['content']?.toString() ?? '').split(RegExp(r'\r?\n'))) {
           body.write(
-              '<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><wp:extent cx="5486400" cy="3657600"/><wp:docPr id="${rel}" name="$name"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${rel}" name="$name"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="$rid" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5486400" cy="3657600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-        } else if (b.type == 'audio') {
-          body.write(
-              '<w:p><w:r><w:t>${_xml('فایل صوتی: ${p.basename(b.value)} — فایل در برنامه ذخیره شده است: ${b.value}')}</w:t></w:r></w:p>');
+              '<w:p><w:r><w:t xml:space="preserve">${_xmlEscape(line)}</w:t></w:r></w:p>');
         }
+        body.write('<w:p/>');
       }
-      final doc =
-          '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body.toString()}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr></w:body></w:document>''';
-      final rels =
-          '''<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId0" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>${relationships.join()}</Relationships>''';
-      final types = StringBuffer(
-          '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>');
-      for (final ext in contentTypes) {
-        types.write(
-            '<Default Extension="$ext" ContentType="image/${ext == 'jpg' ? 'jpeg' : ext}"/>');
+      final archive = Archive();
+      void addXml(String name, String value) {
+        final bytes = utf8.encode(value);
+        archive.addFile(ArchiveFile(name, bytes.length, bytes));
       }
-      types.write('</Types>');
-      void add(String name, List<int> bytes) =>
-          archive.addFile(ArchiveFile(name, bytes.length, bytes));
-      add('[Content_Types].xml', utf8.encode(types.toString()));
-      add('_rels/.rels', utf8.encode(rels));
-      add('word/document.xml', utf8.encode(doc));
-      if (relationships.isNotEmpty)
-        add(
-            'word/_rels/document.xml.rels',
-            utf8.encode(
-                '''<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationships.join()}</Relationships>'''));
-      for (final e in media.entries) {
-        add('word/media/${e.key}', e.value);
-      }
-      final bytes = ZipEncoder().encode(archive);
-      if (bytes == null) {
-        throw StateError('ساخت فایل Word ناموفق بود.');
-      }
+
+      addXml('[Content_Types].xml', '''<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>''');
+      addXml('_rels/.rels', '''<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>''');
+      addXml('word/document.xml', '''<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>''');
+      final zipped = ZipEncoder().encode(archive);
+      if (zipped == null) throw Exception('ساخت DOCX ناموفق بود.');
       final temp = await getTemporaryDirectory();
-      final file = File(p.join(temp.path, 'note_${note.id}.docx'));
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles(
-        [
-          XFile(file.path,
-              mimeType:
-                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-        ],
-        text: 'خروجی Word یادداشت ${note.title}',
-      );
-    } catch (e) {
-      _message('خروجی DOCX ناموفق بود: $e');
+      final output = File(p.join(temp.path,
+          'trade_notes_${DateTime.now().millisecondsSinceEpoch}.docx'));
+      await output.writeAsBytes(zipped, flush: true);
+      await Share.shareXFiles([XFile(output.path)],
+          text: 'خروجی Word یادداشت‌های معاملاتی');
+      _showMessage('فایل DOCX آماده شد.');
+    } catch (error) {
+      _showMessage('خطا در خروجی DOCX: $error');
+    } finally {
+      if (mounted) setState(() => _noteTransferInProgress = false);
     }
   }
 
-  List<_NoteSearchHit> get _searchHits {
-    final query = _search.text.trim().toLowerCase();
-    if (query.isEmpty) return const [];
-    final hits = <_NoteSearchHit>[];
-    for (final note in _filtered) {
-      final titleOffset = note.title.toLowerCase().indexOf(query);
-      if (titleOffset >= 0) {
-        hits.add(_NoteSearchHit(
-            note: note,
-            blockIndex: -1,
-            offset: titleOffset,
-            lineNumber: 0,
-            line: note.title,
-            isTitle: true));
-      }
-      for (var blockIndex = 0; blockIndex < note.blocks.length; blockIndex++) {
-        final block = note.blocks[blockIndex];
-        if (block.type != 'text') continue;
-        final lines = block.value.split('\n');
-        var blockOffset = 0;
-        for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-          final line = lines[lineIndex];
-          final offset = line.toLowerCase().indexOf(query);
-          if (offset >= 0) {
-            hits.add(_NoteSearchHit(
-                note: note,
-                blockIndex: blockIndex,
-                offset: blockOffset + offset,
-                lineNumber: lineIndex + 1,
-                line: line));
-          }
-          blockOffset += line.length + 1;
+  String _decodeXmlText(String value) => value
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAll('&amp;', '&');
+
+  Future<void> _importNotesDocx() async {
+    if (_noteTransferInProgress) return;
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['docx'],
+        withData: true,
+      );
+      if (selection == null || selection.files.isEmpty) return;
+      setState(() => _noteTransferInProgress = true);
+      final picked = selection.files.single;
+      final bytes = picked.bytes ??
+          (picked.path == null ? null : await File(picked.path!).readAsBytes());
+      if (bytes == null) throw Exception('خواندن فایل ممکن نشد.');
+      final archive = ZipDecoder().decodeBytes(bytes);
+      ArchiveFile? document;
+      for (final entry in archive.files) {
+        if (entry.name == 'word/document.xml') {
+          document = entry;
+          break;
         }
       }
-    }
-    return hits;
-  }
-
-  List<NoteItem> get _filtered {
-    final q = _search.text.trim().toLowerCase();
-    final result = _notes.where((n) {
-      final matches = q.isEmpty ||
-          n.title.toLowerCase().contains(q) ||
-          n.searchableText.toLowerCase().contains(q);
-      return matches && (q.isNotEmpty || n.folderId == _currentFolderId);
-    }).toList();
-    result.sort((a, b) {
-      final pinOrder = (_pinnedNoteIds.contains(b.id) ? 1 : 0)
-          .compareTo(_pinnedNoteIds.contains(a.id) ? 1 : 0);
-      return pinOrder != 0 ? pinOrder : b.updatedAt.compareTo(a.updatedAt);
-    });
-    return result;
-  }
-
-  List<NoteFolder> get _visibleFolders {
-    if (_search.text.trim().isNotEmpty) return const [];
-    final result = _childrenOf(_currentFolderId);
-    result.sort((a, b) {
-      final pinOrder = (_pinnedFolderIds.contains(b.id) ? 1 : 0)
-          .compareTo(_pinnedFolderIds.contains(a.id) ? 1 : 0);
-      return pinOrder != 0
-          ? pinOrder
-          : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-    return result;
-  }
-
-  void _openFolder(NoteFolder folder) {
-    setState(() => _currentFolderId = folder.id);
-  }
-
-  Widget _editorBlock(int index) {
-    final block = _draft[index];
-    Widget child;
-    if (block.type == 'text') {
-      var textIndex = 0;
-      for (var i = 0; i < index; i++) {
-        if (_draft[i].type == 'text') textIndex++;
+      if (document == null) throw Exception('فایل DOCX معتبر نیست.');
+      final xml = utf8.decode(document.content as List<int>);
+      final body = RegExp(r'<w:body[^>]*>([\s\S]*?)</w:body>')
+              .firstMatch(xml)
+              ?.group(1) ??
+          xml;
+      final paragraphs =
+          RegExp(r'<w:p(?:\s[^>]*)?>([\s\S]*?)</w:p>').allMatches(body);
+      final lines = <String>[];
+      for (final paragraph in paragraphs) {
+        final value = RegExp(r'<w:t(?:\s[^>]*)?>([\s\S]*?)</w:t>')
+            .allMatches(paragraph.group(1)!)
+            .map((match) => _decodeXmlText(match.group(1)!))
+            .join();
+        lines.add(value);
       }
-      child = Container(
-        decoration: BoxDecoration(
-            color: _activeTextTheme.background,
-            borderRadius: BorderRadius.circular(8)),
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-        child: TextField(
-          controller: _textControllers[textIndex],
-          focusNode: _focusNodes[textIndex],
-          onTap: () => _activeText = textIndex,
-          onChanged: (_) => _draft[index] =
-              NoteBlock('text', _textControllers[textIndex].text),
-          maxLines: null,
-          minLines: 2,
-          textDirection: TextDirection.rtl,
-          style: TextStyle(
-              fontFamily: _activeTextTheme.fontFamily,
-              fontSize: _activeTextTheme.fontSize,
-              color: _activeTextTheme.foreground),
-          decoration: const InputDecoration(
-              hintText: 'متن یادداشت را بنویسید...',
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 5)),
-        ),
+      final content = lines.join('\n').trim();
+      if (content.isEmpty) throw Exception('متنی در فایل Word پیدا نشد.');
+      await _tradeNoteRepository.createNote(
+        title: p.basenameWithoutExtension(picked.name).isEmpty
+            ? 'یادداشت واردشده از Word'
+            : p.basenameWithoutExtension(picked.name),
+        content: content,
+        noteType: 'واردشده از Word',
+        source: 'docx_import',
+        sourceFileName: picked.name,
       );
-    } else if (block.type == 'image') {
-      child = Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: InteractiveViewer(
-                    minScale: 1,
-                    maxScale: 5,
-                    panEnabled: true,
-                    child: Image.file(File(block.value),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) =>
-                            const Text('تصویر در دسترس نیست')))),
-            Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(children: [
-                  TextButton.icon(
-                      onPressed: () => _shareImageFile(block.value),
-                      icon: const Icon(Icons.download),
-                      label: const Text('ذخیره تصویر')),
-                  TextButton.icon(
-                      onPressed: () => _drawOnImage(index),
-                      icon: const Icon(Icons.draw),
-                      label: const Text('نقاشی')),
-                  IconButton(
-                      tooltip: 'حذف تصویر',
-                      onPressed: () => setState(() {
-                            _draft.removeAt(index);
-                            _draftBlockKeys.removeAt(index);
-                          }),
-                      icon: Icon(Icons.delete_outline,
-                          color: NotesAppearanceSettings.color('delete')))
-                ])),
-          ]));
-    } else {
-      child = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(children: [
-            const Icon(Icons.mic),
-            const SizedBox(width: 8),
-            Expanded(
-                child: Text(p.basename(block.value),
-                    textDirection: TextDirection.ltr)),
-            IconButton(
-                tooltip: _playing == block.value ? 'توقف' : 'پخش ویس',
-                icon: Icon(
-                    _playing == block.value ? Icons.stop : Icons.play_arrow),
-                onPressed: () => _play(block.value)),
-            IconButton(
-                tooltip: 'حذف ویس',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => setState(() {
-                      _draft.removeAt(index);
-                      _draftBlockKeys.removeAt(index);
-                    }))
-          ]));
+      await _loadTradeNotes();
+      _showMessage('محتوای Word به‌صورت یک یادداشت وارد شد.');
+    } catch (error) {
+      _showMessage('خطا در ورود DOCX: $error');
+    } finally {
+      if (mounted) setState(() => _noteTransferInProgress = false);
     }
-    return KeyedSubtree(key: _draftBlockKeys[index], child: child);
   }
 
-  Future<void> _chooseNoteTheme() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-          child: ListView(
-              padding: const EdgeInsets.all(12),
-              shrinkWrap: true,
-              children: [
-            const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('انتخاب قالب نوشته',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.bold))),
-            ...NotesAppearanceSettings.allThemes.map((theme) => Card(
-                color: theme.background,
-                child: ListTile(
-                  title: Text(theme.name,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          color: theme.foreground,
-                          fontFamily: theme.fontFamily,
-                          fontSize: theme.fontSize,
-                          fontWeight: FontWeight.bold)),
-                  subtitle: Text('پیش‌نمایش متن نمونه با این قالب',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          color: theme.foreground,
-                          fontFamily: theme.fontFamily,
-                          fontSize: theme.fontSize)),
-                  trailing:
-                      Icon(Icons.check_circle_outline, color: theme.foreground),
-                  onTap: () => Navigator.pop(ctx, theme.id),
-                ))),
-          ])),
+  Future<void> _loadTradeNotes() async {
+    if (!mounted) return;
+
+    setState(() {
+      _tradeNotesLoading = true;
+      _tradeNotesError = null;
+    });
+
+    try {
+      final notes = await _tradeNoteRepository.getAllNotes();
+
+      if (!mounted) return;
+
+      setState(() {
+        _tradeNotes =
+            notes.map((note) => Map<String, dynamic>.from(note)).toList();
+        _tradeNotesLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _tradeNotesLoading = false;
+        _tradeNotesError = 'خطا در بارگذاری یادداشت‌ها: $e';
+      });
+    }
+  }
+
+  Widget _buildCustomFieldCategory({
+    required String category,
+    required List<CustomField> fields,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        bottom: 10,
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: AppColors.boxBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            12,
+          ),
+        ),
+        child: ExpansionTile(
+          key: PageStorageKey<String>(
+            'custom_field_category_$category',
+          ),
+          initiallyExpanded: false,
+          maintainState: true,
+          tilePadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 2,
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            12,
+            4,
+            12,
+            8,
+          ),
+          leading: Icon(
+            Icons.folder_outlined,
+            color: AppColors.button,
+          ),
+          title: Text(
+            category,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: AppColors.text,
+            ),
+          ),
+          subtitle: Text(
+            '${numbers.formatInteger(fields.length)} فیلد',
+            style: const TextStyle(
+              fontSize: 12,
+            ).copyWith(
+              color: AppColors.secondaryText,
+            ),
+          ),
+          iconColor: AppColors.button,
+          collapsedIconColor: AppColors.secondaryText,
+          textColor: AppColors.text,
+          collapsedTextColor: AppColors.text,
+          backgroundColor: AppColors.boxBackground,
+          collapsedBackgroundColor: AppColors.boxBackground,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              12,
+            ),
+          ),
+          collapsedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              12,
+            ),
+          ),
+          children: [
+            for (final field in fields)
+              _buildCustomField(
+                field,
+              ),
+          ],
+        ),
+      ),
     );
-    if (selected != null && mounted) setState(() => _themeId = selected);
   }
 
-  Future<void> _changeNoteColors() async {
-    final palette = [
-      Colors.white,
-      const Color(0xFFFFF3D6),
-      const Color(0xFFE8F5E9),
-      const Color(0xFFEAF2FF),
-      const Color(0xFFFFEEF2),
-      const Color(0xFF17212B),
-      const Color(0xFF202124),
-      Colors.black,
-      Colors.blue,
-      Colors.green,
-      Colors.orange,
-      Colors.purple
-    ];
-    final result = await showDialog<List<Color>>(
-        context: context,
-        builder: (ctx) {
-          var bg = _activeTextTheme.background;
-          var fg = _activeTextTheme.foreground;
-          return StatefulBuilder(
-              builder: (ctx, refresh) => AlertDialog(
-                    title: const Text('رنگ‌های این نوشته'),
-                    content: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const Text('پس‌زمینه'),
-                          Wrap(
-                              children: palette
-                                  .map((c) => IconButton(
-                                      onPressed: () => refresh(() => bg = c),
-                                      icon: Icon(
-                                          bg == c
-                                              ? Icons.check_circle
-                                              : Icons.circle,
-                                          color: c,
-                                          size: 28)))
-                                  .toList()),
-                          const Text('رنگ متن'),
-                          Wrap(
-                              children: palette
-                                  .map((c) => IconButton(
-                                      onPressed: () => refresh(() => fg = c),
-                                      icon: Icon(
-                                          fg == c
-                                              ? Icons.check_circle
-                                              : Icons.circle,
-                                          color: c,
-                                          size: 28)))
-                                  .toList()),
-                        ]),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('انصراف')),
-                      FilledButton(
-                          onPressed: () => Navigator.pop(ctx, [bg, fg]),
-                          child: const Text('اعمال'))
-                    ],
-                  ));
-        });
-    if (result == null) return;
-    final current = _activeTextTheme;
-    final id = 'edited_${_editingId ?? _id()}';
-    await NotesAppearanceSettings.saveCustomTheme(NoteTextTheme(
-        id: id,
-        name: 'قالب این نوشته',
-        backgroundColor: result[0].value,
-        textColor: result[1].value,
-        fontFamily: current.fontFamily,
-        fontSize: current.fontSize));
-    if (mounted) setState(() => _themeId = id);
-  }
+  Widget _buildCustomField(
+    CustomField field,
+  ) {
+    final id = field.fieldId;
 
-  Widget _buildEditor() => Scaffold(
-        appBar: AppBar(
-          title: const Text('یادداشت'),
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: () {
-              if (_recording) _toggleRecording();
-              setState(() => _editing = false);
+    if (id == null) {
+      return const SizedBox.shrink();
+    }
+
+    switch (field.fieldType) {
+      case CustomFieldType.text:
+      case CustomFieldType.number:
+      case CustomFieldType.percentage:
+      case CustomFieldType.money:
+        return Padding(
+          padding: const EdgeInsets.only(
+            bottom: 14,
+          ),
+          child: TextField(
+            controller: _customTextControllers[id],
+            keyboardType: field.fieldType == CustomFieldType.text
+                ? TextInputType.text
+                : const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+            onChanged: (value) {
+              _customValues[id] = value;
+            },
+            decoration: _inputDecoration(
+              label:
+                  field.isRequired ? '${field.fieldName} *' : field.fieldName,
+              helperText: field.typeName,
+            ),
+          ),
+        );
+
+      case CustomFieldType.boolean:
+        final value = _customValues[id] == 'true';
+
+        return SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            field.isRequired ? '${field.fieldName} *' : field.fieldName,
+          ),
+          value: value,
+          onChanged: (newValue) {
+            setState(() {
+              _customValues[id] = newValue.toString();
+            });
+          },
+        );
+
+      case CustomFieldType.date:
+        final value = _customValues[id] ?? '';
+
+        return Padding(
+          padding: const EdgeInsets.only(
+            bottom: 14,
+          ),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              field.isRequired ? '${field.fieldName} *' : field.fieldName,
+            ),
+            subtitle: Text(
+              value.isEmpty ? 'تاریخ انتخاب نشده' : value,
+            ),
+            trailing: Icon(
+              Icons.calendar_month,
+              color: AppColors.button,
+            ),
+            onTap: () async {
+              final selected = await showDatePicker(
+                context: context,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+                initialDate: DateTime.now(),
+              );
+
+              if (selected == null) {
+                return;
+              }
+
+              setState(() {
+                _customValues[id] = selected.toIso8601String();
+              });
             },
           ),
-          actions: [
-            IconButton(
-              tooltip: 'انتخاب قالب نوشته',
-              icon: const Icon(Icons.palette_outlined),
-              onPressed: _chooseNoteTheme,
+        );
+
+      case CustomFieldType.dropdown:
+        final current = _customValues[id];
+
+        return Padding(
+          padding: const EdgeInsets.only(
+            bottom: 14,
+          ),
+          child: DropdownButtonFormField<String>(
+            value: field.options.contains(
+              current,
+            )
+                ? current
+                : null,
+            decoration: _inputDecoration(
+              label:
+                  field.isRequired ? '${field.fieldName} *' : field.fieldName,
             ),
-            IconButton(
-              tooltip: 'تغییر رنگ نوشته',
-              icon: const Icon(Icons.color_lens_outlined),
-              onPressed: _changeNoteColors,
+            items: field.options
+                .map(
+                  (option) => DropdownMenuItem<String>(
+                    value: option,
+                    child: Text(option),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value == null) {
+                return;
+              }
+
+              setState(() {
+                _customValues[id] = value;
+              });
+            },
+          ),
+        );
+    }
+  }
+
+  Widget _buildMarginModeSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('حالت مارجین',
+            style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment<String>(value: 'isolated', label: Text('ایزوله')),
+            ButtonSegment<String>(value: 'cross', label: Text('کراس')),
+          ],
+          selected: {_marginMode},
+          onSelectionChanged: (value) =>
+              setState(() => _marginMode = value.first),
+          showSelectedIcon: false,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _marginMode == 'isolated'
+              ? 'در شبیه‌سازی، رسیدن زیان به مارجین اختصاص‌یافته هشدار/بستن شبیه‌سازی‌شده ایجاد می‌کند.'
+              : 'در شبیه‌سازی، زیان با توجه به ماندهٔ قابل‌استفادهٔ حساب ارزیابی می‌شود؛ هیچ سفارش واقعی ارسال نمی‌شود.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // جهت معامله
+  // ============================================================
+  Widget _buildDirectionSelector() {
+    return SizedBox(
+      height: 34,
+      width: double.infinity,
+      child: SegmentedButton<TradeDirection>(
+        segments: const [
+          ButtonSegment<TradeDirection>(
+            value: TradeDirection.long,
+            label: Text(
+              'لانگ',
+              style: TextStyle(fontSize: 10),
             ),
-            IconButton(
-              onPressed: _editFontSizes,
-              icon: const Icon(Icons.format_size),
-              tooltip: 'تنظیم فونت و اندازه',
+          ),
+          ButtonSegment<TradeDirection>(
+            value: TradeDirection.short,
+            label: Text(
+              'شورت',
+              style: TextStyle(fontSize: 10),
             ),
-            IconButton(
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.save_outlined),
-              tooltip: 'ذخیره',
+          ),
+        ],
+        selected: {_direction},
+        onSelectionChanged: (selection) {
+          setState(() {
+            _direction = selection.first;
+          });
+          _recalculate();
+        },
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(7),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // خلاصه معامله
+  // ============================================================
+  Widget _buildTopSummarySection() {
+    final entry = _entryPreciseValue ?? _toDoubleNullable(_entryController.text) ??
+        _livePrice ?? 0.0;
+    final current = _livePrice ?? entry;
+    final stop = _stopPreciseValue ?? _toDoubleNullable(_stopController.text);
+    final target = _targetPreciseValue ?? _toDoubleNullable(_targetController.text);
+    final stopDistancePercent = entry > 0 && stop != null
+        ? (entry - stop).abs() / entry * 100 : 0.0;
+    final targetDistancePercent = entry > 0 && target != null
+        ? (target - entry).abs() / entry * 100 : 0.0;
+    final liquidationDistancePercent = current > 0 && _liquidationPrice > 0
+        ? (current - _liquidationPrice).abs() / current * 100
+        : _liquidationDistancePercent;
+    final tradeLoss = _volume * stopDistancePercent / 100;
+    final tradeProfit = _volume * targetDistancePercent / 100;
+    final tradeRr = tradeLoss > 0 ? tradeProfit / tradeLoss : 0.0;
+    final leverage = _toDouble(_leverageController.text);
+
+    Widget metricBox(String title, String value, {
+      String? secondary, Color? valueColor,
+    }) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: 62),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+        decoration: BoxDecoration(color: AppColors.boxBackground,
+          borderRadius: BorderRadius.circular(8)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(title, textAlign: TextAlign.center, maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 9, color: AppColors.secondaryText)),
+          const SizedBox(height: 5),
+          Text(value, textAlign: TextAlign.center, maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+              color: valueColor ?? AppColors.text)),
+          if (secondary != null) ...[
+            const SizedBox(height: 3),
+            Text(secondary, textAlign: TextAlign.center, maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600,
+                color: AppColors.secondaryText)),
+          ],
+        ]),
+      );
+    }
+
+    Widget threeColumns(List<Widget> boxes) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(children: [
+        for (var i = 0; i < boxes.length; i++) ...[
+          if (i > 0) const SizedBox(width: 5),
+          Expanded(child: boxes[i]),
+        ],
+      ]),
+    );
+
+    return _buildSection(
+      title: 'ماشین‌حساب معاملاتی',
+      icon: Icons.calculate_outlined,
+      children: [
+        threeColumns([
+          metricBox('قیمت لیکویید', _liquidationPrice > 0
+              ? _formatAssetPrice(_liquidationPrice) : '-',
+              secondary: 'فاصله ${_formatPercent(liquidationDistancePercent)}%'),
+          metricBox('قیمت حد ضرر', stop != null ? _formatAssetPrice(stop) : '-',
+              secondary: 'فاصله ${_formatPercent(stopDistancePercent)}%',
+              valueColor: AppColors.loss),
+          metricBox('قیمت حد سود', target != null ? _formatAssetPrice(target) : '-',
+              secondary: 'فاصله ${_formatPercent(targetDistancePercent)}%',
+              valueColor: AppColors.profit),
+        ]),
+        const SizedBox(height: 5),
+        threeColumns([
+          metricBox('درصد لیکویید', '${_formatPercent(liquidationDistancePercent)}%',
+              secondary: 'اهرم ${leverage > 0 ? _formatNumber(leverage) : '-'}x'),
+          metricBox('ضرر معامله', '${_formatMoney(tradeLoss)} ' + r'$',
+              valueColor: AppColors.loss),
+          metricBox('سود معامله', '${_formatMoney(tradeProfit)} ' + r'$',
+              valueColor: AppColors.profit),
+        ]),
+        const SizedBox(height: 5),
+        threeColumns([
+          metricBox('حجم معامله', _formatMoney(_volume)),
+          metricBox('نسبت ریسک به ریوارد',
+              tradeRr > 0 ? '1:${tradeRr.toStringAsFixed(1)}' : '-'),
+          const SizedBox.shrink(),
+        ]),
+      ],
+    );
+  }
+
+// ============================================================
+// قیمت‌ها و مدیریت معامله
+// ============================================================
+  String _formatAssetPrice(double price) {
+    return numbers.formatNumber(price,
+        decimals: _priceDecimalDigits, trimTrailingZeros: false);
+  }
+
+  Widget _buildPriceSection() {
+    return _buildSection(
+      title: '',
+      icon: Icons.show_chart,
+      children: [
+        const Divider(height: 1, thickness: 1),
+        // ======================================================
+        // قیمت لحظه‌ای + دکمه اعمال قیمت + اعشار قیمت
+        // ======================================================
+
+        // ======================================================
+        // فاصله
+        // ======================================================
+
+        const Divider(height: 1, thickness: 1),
+
+        const SizedBox(height: 12),
+
+        // ======================================================
+        // سه ستون اصلی
+        // ======================================================
+
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ====================================================
+            // ستون چپ
+            // حد ضرر
+            // - / +
+            // انتخاب گام
+            // ====================================================
+
+            Expanded(
+              child: Column(
+                children: [
+                  _compactPriceField(
+                    controller: _stopController,
+                    label: 'حد ضرر',
+                    englishLabel: 'Stop',
+                  ),
+
+                  const SizedBox(height: 5),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _priceStepButton(
+                          label: '−${_formatNumber(_stopTargetStepPercent)}%',
+                          onPressed: () {
+                            _decreasePrice(_stopController);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: _priceStepButton(
+                          label: '+${_formatNumber(_stopTargetStepPercent)}%',
+                          onPressed: () {
+                            _increasePrice(_stopController);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // ==============================================
+                  // انتخاب گام
+                  // ==============================================
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 32,
+                    child: SegmentedButton<double>(
+                      segments: const [
+                        ButtonSegment<double>(
+                          value: 0.1,
+                          label: Text(
+                            '0.1%',
+                            style: TextStyle(fontSize: 9),
+                          ),
+                        ),
+                        ButtonSegment<double>(
+                          value: 0.5,
+                          label: Text(
+                            '0.5%',
+                            style: TextStyle(fontSize: 9),
+                          ),
+                        ),
+                      ],
+                      selected: {
+                        _stopTargetStepPercent,
+                      },
+                      onSelectionChanged: (selection) {
+                        setState(() {
+                          _stopTargetStepPercent = selection.first;
+                        });
+                      },
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                        ),
+                        minimumSize: const Size(0, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 5),
+
+            // ====================================================
+            // ستون وسط
+            // قیمت ورود
+            // دارایی
+            // ====================================================
+
+            Expanded(
+              child: Column(
+                children: [
+                  _compactPriceField(
+                    controller: _entryController,
+                    label: 'قیمت ورود',
+                    englishLabel: 'Entry',
+                  ),
+                  const SizedBox(height: 8),
+                  RawAutocomplete<String>(
+                    textEditingController: _symbolController,
+                    focusNode: _symbolFocusNode,
+                    displayStringForOption: (option) => option,
+                    optionsBuilder: (textEditingValue) {
+                      final query = textEditingValue.text.trim().toUpperCase();
+                      final availableSymbols = _futuresAssetSymbols.isNotEmpty
+                          ? _futuresAssetSymbols
+                          : _savedAssetSymbols;
+                      if (query.isEmpty) return availableSymbols.take(30);
+                      return availableSymbols
+                          .where(
+                            (symbol) => symbol.contains(query),
+                          )
+                          .take(50);
+                    },
+                    onSelected: _selectFuturesAsset,
+                    fieldViewBuilder: (
+                      context,
+                      controller,
+                      focusNode,
+                      onFieldSubmitted,
+                    ) {
+                      return TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        keyboardType: TextInputType.text,
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.search,
+                        style: const TextStyle(fontSize: 12),
+                        decoration: _inputDecoration(
+                          label: 'دارایی',
+                          englishLabel: 'Asset',
+                          hint: _loadingFuturesAssets
+                              ? 'در حال دریافت نمادهای فیوچرز...'
+                              : 'جست‌وجوی نماد',
+                        ).copyWith(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 10,
+                          ),
+                          labelStyle: const TextStyle(fontSize: 10),
+                          floatingLabelStyle: const TextStyle(fontSize: 9),
+                        ),
+                      );
+                    },
+                    optionsViewBuilder: (context, onSelected, options) {
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 6,
+                          borderRadius: BorderRadius.circular(8),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxHeight: 220,
+                              minWidth: 150,
+                              maxWidth: 240,
+                            ),
+                            child: ListView.builder(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              itemCount: options.length,
+                              itemBuilder: (context, index) {
+                                final option = options.elementAt(index);
+                                return ListTile(
+                                  dense: true,
+                                  visualDensity: VisualDensity.compact,
+                                  title: Text(
+                                    option,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  onTap: () => onSelected(option),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 5),
+
+            // ====================================================
+            // ستون راست
+            // حد سود
+            // - / +
+            // لانگ / شورت
+            // ====================================================
+
+            Expanded(
+              child: Column(
+                children: [
+                  _compactPriceField(
+                    controller: _targetController,
+                    label: 'حد سود',
+                    englishLabel: 'Target',
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _priceStepButton(
+                          label: '−${_formatNumber(_stopTargetStepPercent)}%',
+                          onPressed: () {
+                            _decreasePrice(
+                              _targetController,
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: _priceStepButton(
+                          label: '+${_formatNumber(_stopTargetStepPercent)}%',
+                          onPressed: () {
+                            _increasePrice(
+                              _targetController,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _buildDirectionSelector(),
+                ],
+              ),
             ),
           ],
         ),
-        body: SafeArea(
-          child: Column(
+
+        // ======================================================
+        // وضعیت هشدارها
+        // ======================================================
+
+        const SizedBox(height: 10),
+
+        if (_targetAlertEnabled || _stopAlertEnabled) ...[
+          Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
-                  controller: _title,
-                  textDirection: TextDirection.rtl,
-                  style: TextStyle(
-                    fontFamily: _activeTextTheme.fontFamily,
-                    fontSize: _activeTextTheme.fontSize + 3,
-                    fontWeight: FontWeight.bold,
-                    color: _activeTextTheme.foreground,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'عنوان یادداشت',
-                    border: InputBorder.none,
-                  ),
-                ),
+              Icon(
+                Icons.notifications_active,
+                size: 18,
+                color: AppColors.alertActive,
               ),
-              const Divider(height: 1),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 10,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _addImage,
-                      icon: const Icon(Icons.image_outlined),
-                      label: const Text('افزودن عکس'),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: _toggleRecording,
-                      icon: Icon(_recording ? Icons.stop : Icons.mic_none),
-                      label: Text(_recording ? 'پایان ضبط ویس' : 'ضبط ویس'),
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(width: 6),
               Expanded(
-                child: SingleChildScrollView(
-                  controller: _editorScrollController,
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: NotesAppearanceSettings.color('inputBackground'),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < _draft.length; i++) _editorBlock(i),
-                      ],
-                    ),
+                child: Text(
+                  _buildAlertStatusText(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.text,
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      );
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Map<String, Color>>(
-      valueListenable: NotesAppearanceSettings.colors,
-      builder: (context, colors, _) {
-        return ValueListenableBuilder<NotesFontSettings>(
-          valueListenable: NotesAppearanceSettings.fonts,
-          builder: (context, fonts, _) {
-            final base = Theme.of(context);
-            final scale = fonts.appTextSize / 14.0;
-            final themed = base.copyWith(
-              scaffoldBackgroundColor:
-                  NotesAppearanceSettings.color('pageBackground'),
-              appBarTheme: base.appBarTheme.copyWith(
-                backgroundColor:
-                    NotesAppearanceSettings.color('appBarBackground'),
-                foregroundColor: NotesAppearanceSettings.color('appBarText'),
-                iconTheme: IconThemeData(
-                    color: NotesAppearanceSettings.color('appBarIcon')),
-                titleTextStyle: TextStyle(
-                    fontFamily: fonts.appFontFamily,
-                    fontSize: fonts.appTextSize * 1.35,
-                    color: NotesAppearanceSettings.color('appBarText'),
-                    fontWeight: FontWeight.w600),
-              ),
-              cardTheme: base.cardTheme.copyWith(
-                  color: NotesAppearanceSettings.color('cardBackground')),
-              iconTheme:
-                  IconThemeData(color: NotesAppearanceSettings.color('icon')),
-              dividerColor: NotesAppearanceSettings.color('divider'),
-              textTheme: base.textTheme.apply(
-                fontFamily: fonts.appFontFamily,
-                fontSizeFactor: scale,
-                bodyColor: NotesAppearanceSettings.color('primaryText'),
-                displayColor: NotesAppearanceSettings.color('primaryText'),
-              ),
-              inputDecorationTheme: base.inputDecorationTheme.copyWith(
-                filled: true,
-                fillColor: NotesAppearanceSettings.color('inputBackground'),
-                hintStyle: TextStyle(
-                    fontFamily: fonts.appFontFamily,
-                    fontSize: fonts.appTextSize,
-                    color: NotesAppearanceSettings.color('hintText')),
-                enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
-                        color: NotesAppearanceSettings.color('inputBorder'))),
-                focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
-                        color: NotesAppearanceSettings.color('icon'),
-                        width: 2)),
-              ),
-              floatingActionButtonTheme: FloatingActionButtonThemeData(
-                backgroundColor:
-                    NotesAppearanceSettings.color('floatingButtonBackground'),
-                foregroundColor:
-                    NotesAppearanceSettings.color('floatingButtonText'),
-              ),
-              filledButtonTheme: FilledButtonThemeData(
-                  style: FilledButton.styleFrom(
-                      backgroundColor:
-                          NotesAppearanceSettings.color('buttonBackground'),
-                      foregroundColor:
-                          NotesAppearanceSettings.color('buttonText'))),
-              elevatedButtonTheme: ElevatedButtonThemeData(
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          NotesAppearanceSettings.color('buttonBackground'),
-                      foregroundColor:
-                          NotesAppearanceSettings.color('buttonText'))),
-              textButtonTheme: TextButtonThemeData(
-                  style: TextButton.styleFrom(
-                      foregroundColor:
-                          NotesAppearanceSettings.color('buttonBackground'))),
-              dialogTheme: base.dialogTheme.copyWith(
-                  backgroundColor:
-                      NotesAppearanceSettings.color('dialogBackground')),
-              popupMenuTheme: base.popupMenuTheme.copyWith(
-                  color: NotesAppearanceSettings.color('menuBackground')),
-              snackBarTheme: base.snackBarTheme.copyWith(
-                  backgroundColor:
-                      NotesAppearanceSettings.color('snackbarBackground'),
-                  contentTextStyle: TextStyle(
-                      fontFamily: fonts.appFontFamily,
-                      fontSize: fonts.appTextSize,
-                      color: NotesAppearanceSettings.color('snackbarText'))),
-            );
-            return Theme(
-              data: themed,
-              child: Builder(
-                  builder: (themedContext) =>
-                      _buildNotesPage(themedContext, fonts)),
-            );
-          },
-        );
+        ],
+      ],
+    );
+  }
+// ============================================================
+// فیلد قیمت کوچک
+// ============================================================
+
+  Widget _compactPriceField({
+    required TextEditingController controller,
+    required String label,
+    required String englishLabel,
+  }) {
+    return TextField(
+      controller: controller,
+      onChanged: (value) => _onPriceChanged(controller, value),
+      onEditingComplete: () {
+        final exact = _exactPriceFor(controller);
+        if (exact != null) {
+          final formatted = _formatAssetPrice(exact);
+          controller.value = TextEditingValue(
+            text: formatted,
+            selection: TextSelection.collapsed(offset: formatted.length),
+          );
+        }
+        FocusScope.of(context).unfocus();
       },
+      keyboardType: const TextInputType.numberWithOptions(
+        decimal: true,
+      ),
+      style: const TextStyle(
+        fontSize: 12,
+      ),
+      decoration: _inputDecoration(
+        label: label,
+        englishLabel: englishLabel,
+      ).copyWith(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 6,
+          vertical: 10,
+        ),
+        labelStyle: const TextStyle(
+          fontSize: 10,
+        ),
+        floatingLabelStyle: const TextStyle(
+          fontSize: 9,
+        ),
+      ),
     );
   }
 
-  Widget _buildNotesPage(BuildContext context, NotesFontSettings fonts) {
-    if (_editing) return _buildEditor();
-    final notes = _filtered;
-    final folders = _visibleFolders;
-    final searching = _search.text.trim().isNotEmpty;
-    return Scaffold(
-      backgroundColor: NotesAppearanceSettings.color('pageBackground'),
-      appBar: AppBar(
-        title: Text(searching
-            ? 'نتایج جستجو'
-            : (_currentFolderId == null
-                ? 'یادداشت‌های من'
-                : _folderPath(_currentFolderId))),
-        centerTitle: true,
-        leading: _currentFolderId == null || searching
-            ? null
-            : IconButton(
-                tooltip: 'بازگشت به پوشه والد',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  final current = _folderById(_currentFolderId);
-                  setState(() => _currentFolderId = current?.parentId);
-                },
-              ),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'تنظیمات فونت',
-            icon: const Icon(Icons.text_fields),
-            onSelected: (value) {
-              if (value == 'settings') _editFontSizes();
-              if (value == 'add') _addCustomFont();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'settings',
-                child: Text('انتخاب فونت و اندازه نوشته‌ها'),
-              ),
-              PopupMenuItem(
-                value: 'add',
-                child: Text('افزودن فونت TTF/OTF'),
-              ),
-            ],
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'ورود و خروجی فایل‌ها',
-            icon: const Icon(Icons.import_export),
-            onSelected: (value) {
-              if (value == 'export_zip') _exportAllNotesZip();
-              if (value == 'import_zip') _importNotesZip();
-              if (value == 'export_docx') _exportAllNotesDocx();
-              if (value == 'import_docx') _importDocx();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                  value: 'export_zip', child: Text('خروجی ZIP همه یادداشت‌ها')),
-              PopupMenuItem(value: 'import_zip', child: Text('وارد کردن ZIP')),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                  value: 'export_docx',
-                  child: Text('خروجی DOCX همه یادداشت‌ها')),
-              PopupMenuItem(
-                  value: 'import_docx', child: Text('وارد کردن DOCX')),
-            ],
-          ),
-          IconButton(
-            tooltip: 'ساخت پوشه',
-            onPressed: searching ? null : _createFolder,
-            icon: const Icon(Icons.create_new_folder_outlined),
-          ),
-          IconButton(
-            tooltip: 'تنظیمات رنگ و فونت',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const NotesAppearanceSettingsPage(),
+// ============================================================
+// دکمه تغییر قیمت
+// ============================================================
+
+  Widget _priceStepButton({
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(
+          0,
+          32,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 1,
+        ),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(7),
+        ),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 9,
+        ),
+      ),
+    );
+  }
+
+// ============================================================
+// دکمه هشدار
+// ============================================================
+
+  Widget _buildAlertButtonWithLabel({
+    required String title,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(
+        enabled
+            ? Icons.notifications_active
+            : Icons.notifications_none_outlined,
+        size: 17,
+      ),
+      label: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 12,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 4,
+          vertical: 8,
+        ),
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+
+  String _buildAlertStatusText() {
+    if (_targetAlertEnabled && _stopAlertEnabled) {
+      return 'هشدار حد سود و حد ضرر فعال است.';
+    }
+
+    if (_targetAlertEnabled) {
+      return 'هشدار حد سود فعال است.';
+    }
+
+    return 'هشدار حد ضرر فعال است.';
+  }
+
+  // ============================================================
+// سرمایه و اهرم
+// ============================================================
+  Widget _buildCapitalSection() {
+    return _buildSection(
+      title: '',
+      icon: Icons.account_balance_wallet_outlined,
+      children: [
+        // ============================================================
+        // مارجین - حجم - اهرم
+        // ============================================================
+
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ==================================================
+            // مارجین
+            // ==================================================
+
+            Expanded(
+              child: _compactNumberField(
+                controller: _marginController,
+                label: 'مارجین',
+                englishLabel: 'Margin',
               ),
             ),
-            icon: const Icon(Icons.tune),
+
+            const SizedBox(width: 5),
+
+            // ==================================================
+            // حجم
+            // ==================================================
+
+            Expanded(
+              child: _compactNumberField(
+                controller: _volumeController,
+                label: 'حجم',
+                englishLabel: 'Volume',
+                readOnly: true,
+              ),
+            ),
+
+            const SizedBox(width: 5),
+
+            // ==================================================
+            // اهرم
+            // ==================================================
+
+            Expanded(
+              child: _compactNumberField(
+                controller: _leverageController,
+                label: 'اهرم',
+                englishLabel: 'Leverage',
+                suffixText: 'x',
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+        // ============================================================
+        // دکمه‌های تغییر مارجین و اهرم
+        // ============================================================
+
+        Row(
+          children: [
+            Expanded(
+              child: _compactStepButton(
+                label: '+5',
+                onPressed: () => _changeMargin(5),
+              ),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            Expanded(
+              child: _compactStepButton(
+                label: '+10',
+                onPressed: () => _changeMargin(10),
+              ),
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            const Expanded(
+              child: SizedBox(),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            const Expanded(
+              child: SizedBox(),
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            Expanded(
+              child: _compactStepButton(
+                label: '+5',
+                onPressed: () => _changeLeverage(5),
+              ),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            Expanded(
+              child: _compactStepButton(
+                label: '+10',
+                onPressed: () => _changeLeverage(10),
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(
+          height: 5,
+        ),
+
+        Row(
+          children: [
+            Expanded(
+              child: _compactStepButton(
+                label: '+100',
+                onPressed: () => _changeMargin(100),
+              ),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            Expanded(
+              child: _compactStepButton(
+                label: 'RES',
+                onPressed: () => _setMargin(0),
+              ),
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            const Expanded(
+              child: SizedBox(),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            const Expanded(
+              child: SizedBox(),
+            ),
+            const SizedBox(
+              width: 6,
+            ),
+            Expanded(
+              child: _compactStepButton(
+                label: 'RES',
+                onPressed: () => _setLeverage(1),
+              ),
+            ),
+            const SizedBox(
+              width: 4,
+            ),
+            const Expanded(
+              child: SizedBox(),
+            ),
+          ],
+        ),
+
+        const SizedBox(
+          height: 8,
+        ),
+
+      ],
+    );
+  }
+
+  Widget _compactNumberField({
+    required TextEditingController controller,
+    required String label,
+    required String englishLabel,
+    String? suffixText,
+    bool readOnly = false,
+  }) {
+    return TextField(
+      controller: controller,
+      readOnly: readOnly,
+      keyboardType: const TextInputType.numberWithOptions(
+        decimal: true,
+      ),
+      style: const TextStyle(
+        fontSize: 13,
+      ),
+      decoration: _inputDecoration(
+        label: label,
+        englishLabel: englishLabel,
+        suffixText: suffixText,
+      ).copyWith(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 9,
+        ),
+        labelStyle: const TextStyle(
+          fontSize: 11,
+        ),
+        floatingLabelStyle: const TextStyle(
+          fontSize: 10,
+        ),
+        suffixStyle: const TextStyle(
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+  Widget _compactStepButton({
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 31),
+        maximumSize: const Size.fromHeight(
+          31,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 2,
+        ),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            7,
+          ),
+        ),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+// ============================================================
+// دسترسی سریع به سایت‌ها داخل صفحه معامله جدید
+// ============================================================
+
+  Widget _buildQuickWebsitesSection() {
+    return QuickWebsitesPage(
+      embedded: true,
+      lbankController: _lbankFuturesController,
+      afterSitesContent: LBankPositionsPanel(
+        key: _lbankPositionsKey,
+        controller: _lbankFuturesController,
+      ),
+      lbankContent: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildLBankTradeEntryFields(),
+          LBankFuturesChartPage(
+            symbol: _symbolController.text.trim().isEmpty
+                ? 'GOLDUSDT'
+                : _symbolController.text.trim().toUpperCase(),
+            controller: _lbankFuturesController,
+            onPageLoaded: () =>
+                _lbankPositionsKey.currentState?.refreshFromHost(),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-          onPressed: _startNew,
-          icon: const Icon(Icons.add),
-          label: const Text('یادداشت جدید')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: Column(children: [
-                Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: TextField(
-                      controller: _search,
-                      onChanged: (_) => setState(() {}),
-                      textDirection: TextDirection.rtl,
-                      style: TextStyle(
-                          fontFamily: fonts.inputFontFamily,
-                          fontSize: fonts.inputTextSize,
-                          color: NotesAppearanceSettings.color('inputText')),
-                      decoration: InputDecoration(
-                          hintText: 'جست‌وجو در همه یادداشت‌ها',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: IconButton(
-                              onPressed: () {
-                                _search.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.close)),
-                          filled: true,
-                          fillColor:
-                              NotesAppearanceSettings.color('inputBackground'),
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none)),
-                    )),
-                if (!searching && _currentFolderId != null)
-                  Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 2),
-                      child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(_folderPath(_currentFolderId),
-                              textDirection: TextDirection.rtl,
-                              style: Theme.of(context).textTheme.bodySmall))),
-                Expanded(
-                    child: folders.isEmpty && notes.isEmpty
-                        ? Center(
-                            child: Text(searching
-                                ? 'نتیجه‌ای پیدا نشد.'
-                                : 'این پوشه خالی است.'))
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 90),
-                            children: [
-                                for (final folder in folders)
-                                  Card(
-                                    color: NotesAppearanceSettings.color(
-                                        'cardBackground'),
-                                    margin:
-                                        const EdgeInsets.symmetric(vertical: 5),
-                                    child: ListTile(
-                                        leading: Icon(
-                                          _pinnedFolderIds.contains(folder.id)
-                                              ? Icons.push_pin
-                                              : Icons.folder_outlined,
-                                          color: _pinnedFolderIds
-                                                  .contains(folder.id)
-                                              ? NotesAppearanceSettings.color(
-                                                  'icon')
-                                              : null,
-                                        ),
-                                        title: Text(folder.name,
-                                            textDirection: TextDirection.rtl),
-                                        subtitle: Text(
-                                            '${_notes.where((n) => n.folderId == folder.id).length} یادداشت مستقیم'),
-                                        onTap: () => _openFolder(folder),
-                                        trailing: PopupMenuButton<String>(
-                                            onSelected: (v) {
-                                              if (v == 'pin') {
-                                                _toggleFolderPin(folder);
-                                              }
-                                              if (v == 'rename')
-                                                _renameFolder(folder);
-                                              if (v == 'delete')
-                                                _deleteFolder(folder);
-                                            },
-                                            itemBuilder: (_) => [
-                                                  PopupMenuItem(
-                                                    value: 'pin',
-                                                    child: Text(
-                                                      _pinnedFolderIds.contains(
-                                                              folder.id)
-                                                          ? 'برداشتن سنجاق'
-                                                          : 'پین کردن پوشه',
-                                                    ),
-                                                  ),
-                                                  const PopupMenuItem(
-                                                      value: 'rename',
-                                                      child: Text('تغییر نام')),
-                                                  const PopupMenuItem(
-                                                      value: 'delete',
-                                                      child: Text('حذف پوشه'))
-                                                ])),
-                                  ),
-                                if (searching)
-                                  for (final hit in _searchHits)
-                                    Card(
-                                      color: NotesAppearanceSettings.color(
-                                          'cardBackground'),
-                                      margin: const EdgeInsets.symmetric(
-                                          vertical: 4),
-                                      child: ListTile(
-                                        onTap: () => _edit(hit.note,
-                                            searchTerm: _search.text.trim(),
-                                            matchBlockIndex: hit.isTitle
-                                                ? -1
-                                                : hit.blockIndex,
-                                            matchOffset: hit.offset),
-                                        leading: Icon(
-                                            hit.isTitle
-                                                ? Icons.title
-                                                : Icons.search,
-                                            color:
-                                                NotesAppearanceSettings.color(
-                                                    'icon')),
-                                        title: Text(hit.note.title,
-                                            textDirection: TextDirection.rtl,
-                                            style: TextStyle(
-                                                fontFamily:
-                                                    fonts.inputFontFamily,
-                                                fontSize: fonts.inputTextSize,
-                                                fontWeight: FontWeight.bold,
-                                                color: NotesAppearanceSettings
-                                                    .color('inputText'))),
-                                        subtitle: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(hit.line,
-                                                  textDirection:
-                                                      TextDirection.rtl,
-                                                  maxLines: 3,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                      fontFamily:
-                                                          fonts.inputFontFamily,
-                                                      fontSize:
-                                                          fonts.inputTextSize,
-                                                      color:
-                                                          NotesAppearanceSettings
-                                                              .color(
-                                                                  'inputText'))),
-                                              Text(
-                                                  hit.isTitle
-                                                      ? 'عنوان یادداشت'
-                                                      : 'بخش ' +
-                                                          (hit.blockIndex + 1)
-                                                              .toString() +
-                                                          ' • خط ' +
-                                                          hit.lineNumber
-                                                              .toString(),
-                                                  textDirection:
-                                                      TextDirection.rtl,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall),
-                                              if (hit.note.folderId != null)
-                                                Text(
-                                                    'پوشه: ' +
-                                                        _folderPath(
-                                                            hit.note.folderId),
-                                                    textDirection:
-                                                        TextDirection.rtl,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall),
-                                            ]),
-                                      ),
-                                    ),
-                                if (!searching)
-                                  for (final n in notes)
-                                    Builder(builder: (context) {
-                                      final preview = n.searchableText.trim();
-                                      final imageCount = n.blocks
-                                          .where((b) => b.type == 'image')
-                                          .length;
-                                      final audioCount = n.blocks
-                                          .where((b) => b.type == 'audio')
-                                          .length;
-                                      return Card(
-                                          color: NotesAppearanceSettings.color(
-                                              'cardBackground'),
-                                          margin: const EdgeInsets.symmetric(
-                                              vertical: 6),
-                                          child: ListTile(
-                                            onTap: () => _edit(n,
-                                                searchTerm:
-                                                    _search.text.trim()),
-                                            leading: _pinnedNoteIds
-                                                    .contains(n.id)
-                                                ? Icon(Icons.push_pin,
-                                                    color:
-                                                        NotesAppearanceSettings
-                                                            .color('icon'))
-                                                : null,
-                                            title: Text(n.title,
-                                                textDirection: TextDirection
-                                                    .rtl,
-                                                style: TextStyle(
-                                                    fontFamily: fonts
-                                                        .inputFontFamily,
-                                                    fontSize: fonts
-                                                        .inputTextSize,
-                                                    fontWeight: FontWeight.bold,
-                                                    color:
-                                                        NotesAppearanceSettings
-                                                            .color(
-                                                                'inputText'))),
-                                            subtitle: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  if (preview.isNotEmpty)
-                                                    Text(preview,
-                                                        maxLines: 2,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        textDirection:
-                                                            TextDirection.rtl,
-                                                        style: TextStyle(
-                                                            fontFamily: fonts
-                                                                .inputFontFamily,
-                                                            fontSize: fonts
-                                                                .inputTextSize,
-                                                            color: NotesAppearanceSettings
-                                                                .color(
-                                                                    'inputText'))),
-                                                  if (searching &&
-                                                      n.folderId != null)
-                                                    Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(top: 3),
-                                                        child: Text(
-                                                            'پوشه: ${_folderPath(n.folderId)}',
-                                                            textDirection:
-                                                                TextDirection
-                                                                    .rtl,
-                                                            style: Theme.of(
-                                                                    context)
-                                                                .textTheme
-                                                                .bodySmall)),
-                                                  const SizedBox(height: 5),
-                                                  Text(
-                                                      '${n.updatedAt.year}/${n.updatedAt.month}/${n.updatedAt.day}  •  $imageCount تصویر  •  $audioCount ویس',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall
-                                                          ?.copyWith(
-                                                              color: NotesAppearanceSettings
-                                                                  .color(
-                                                                      'secondaryText')))
-                                                ]),
-                                            trailing: PopupMenuButton<String>(
-                                                onSelected: (v) {
-                                                  if (v == 'pin')
-                                                    _toggleNotePin(n);
-                                                  if (v == 'docx')
-                                                    _exportDocx(n);
-                                                  if (v == 'zip')
-                                                    _exportNoteZip(n);
-                                                  if (v == 'delete') _delete(n);
-                                                  if (v == 'move') _moveNote(n);
-                                                },
-                                                itemBuilder: (_) => [
-                                                      PopupMenuItem(
-                                                        value: 'pin',
-                                                        child: Text(
-                                                          _pinnedNoteIds
-                                                                  .contains(
-                                                                      n.id)
-                                                              ? 'برداشتن سنجاق'
-                                                              : 'پین کردن یادداشت',
-                                                        ),
-                                                      ),
-                                                      const PopupMenuItem(
-                                                          value: 'move',
-                                                          child: Text(
-                                                              'انتقال به پوشه')),
-                                                      const PopupMenuItem(
-                                                          value: 'zip',
-                                                          child: Text(
-                                                              'خروجی ZIP')),
-                                                      const PopupMenuItem(
-                                                          value: 'docx',
-                                                          child: Text(
-                                                              'خروجی DOCX')),
-                                                      const PopupMenuItem(
-                                                          value: 'delete',
-                                                          child: Text(
-                                                              'حذف یادداشت'))
-                                                    ]),
-                                          ));
-                                    }),
-                              ])),
-              ]),
-            ),
     );
   }
-}
 
-class _DrawingStroke {
-  final List<Offset> points;
-  final Color color;
-  final double width;
-  final bool eraser;
-  const _DrawingStroke(this.points, this.color, this.width, this.eraser);
-}
-
-class _InkPainter extends CustomPainter {
-  final List<_DrawingStroke> strokes;
-  final List<Offset> currentPoints;
-  final Color currentColor;
-  final double currentWidth;
-  final bool currentEraser;
-  _InkPainter(this.strokes, this.currentPoints, this.currentColor,
-      this.currentWidth, this.currentEraser);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    void draw(List<Offset> points, Color color, double width, bool eraser) {
-      if (points.isEmpty) return;
-      final paint = Paint()
-        ..color = color
-        ..strokeWidth = width
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke
-        ..blendMode = eraser ? BlendMode.clear : BlendMode.srcOver;
-      if (points.length == 1) {
-        canvas.drawCircle(
-            points.first, width / 2, paint..style = PaintingStyle.fill);
-        return;
-      }
-      final path = Path()..moveTo(points.first.dx, points.first.dy);
-      for (var i = 1; i < points.length; i++) {
-        path.lineTo(points[i].dx, points[i].dy);
-      }
-      canvas.drawPath(path, paint);
-    }
-
-    canvas.saveLayer(Offset.zero & size, Paint());
-    for (final stroke in strokes) {
-      draw(stroke.points, stroke.color, stroke.width, stroke.eraser);
-    }
-    draw(currentPoints, currentColor, currentWidth, currentEraser);
-    canvas.restore();
+  Widget _lbankCompactField({
+    required String label,
+    required TextEditingController controller,
+    String? suffix,
+    bool readOnly = false,
+  }) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, textAlign: TextAlign.center,
+              maxLines: 1, style: const TextStyle(fontSize: 8, height: 1.0)),
+          const SizedBox(height: 2),
+          SizedBox(
+            height: 34,
+            child: TextField(
+              controller: controller,
+              readOnly: readOnly,
+              showCursor: !readOnly,
+              keyboardType: readOnly
+                  ? TextInputType.none
+                  : const TextInputType.numberWithOptions(decimal: true),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 10),
+              decoration: InputDecoration(
+                isDense: true,
+                suffixText: suffix,
+                suffixStyle: const TextStyle(fontSize: 8),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
+  void _setLBankDirection(TradeDirection direction) {
+    if (_direction == direction) return;
+    setState(() => _direction = direction);
+    _syncLBankLiquidationPrice();
+    _recalculate();
+  }
+
+  Future<void> _clearLBankTradeEntryFields() async {
+    FocusScope.of(context).unfocus();
+    _entryPreciseValue = null;
+    _entryController.clear();
+    _marginController.clear();
+    _leverageController.clear();
+    _liquidationPriceController.clear();
+    _maintenanceMarginRatioController.clear();
+    _lbankFeeController.clear();
+    _lbankBudgetCostController.clear();
+    _lbankAssetController.clear();
+    _volumeController.clear();
+    setState(() => _direction = TradeDirection.long);
+    _recalculate();
+    // وقتی ورودی‌های مارجین و اهرم خالی‌اند، خروجی حجم نیز باید خالی بماند.
+    _volumeController.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_selectedFuturesSymbolPreferenceKey);
+  }
+
+  Widget _buildLBankTradeEntryFields() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 5, 6, 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            _lbankCompactField(label: 'قیمت ورود', controller: _entryController),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'مارجین', controller: _marginController),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'اهرم', controller: _leverageController, suffix: 'x'),
+            const SizedBox(width: 4),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('جهت', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 8, height: 1.0)),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 34,
+                  child: Row(children: [
+                    Expanded(child: FilledButton(
+                      onPressed: () => _setLBankDirection(TradeDirection.long),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _direction == TradeDirection.long
+                            ? Colors.green.shade700 : Colors.grey.shade800,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Long', style: TextStyle(fontSize: 8)),
+                    )),
+                    const SizedBox(width: 2),
+                    Expanded(child: FilledButton(
+                      onPressed: () => _setLBankDirection(TradeDirection.short),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _direction == TradeDirection.short
+                            ? Colors.red.shade700 : Colors.grey.shade800,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 1),
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('Short', style: TextStyle(fontSize: 8)),
+                    )),
+                  ]),
+                ),
+              ],
+            )),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'قیمت لیکوئید', controller: _liquidationPriceController),
+          ]),
+          const SizedBox(height: 5),
+          Row(children: [
+            _lbankCompactField(label: 'نسبت مارجین نگهداری',
+                controller: _maintenanceMarginRatioController, suffix: '%'),
+            const SizedBox(width: 4),
+            const Expanded(child: SizedBox(height: 34)),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'هزینه بودجه', controller: _lbankBudgetCostController),
+            const SizedBox(width: 4),
+            _lbankCompactField(label: 'حجم', controller: _volumeController, readOnly: true),
+            const SizedBox(width: 4),
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Asset', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 8, height: 1.0)),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 34,
+                  child: TextField(
+                    controller: _lbankAssetController,
+                    keyboardType: TextInputType.text,
+                    textCapitalization: TextCapitalization.characters,
+                    textInputAction: TextInputAction.done,
+                    autocorrect: false,
+                    onSubmitted: _selectFuturesAsset,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 9),
+                    decoration: InputDecoration(
+                      hintText: 'مثلاً BTCUSDT',
+                      hintStyle: const TextStyle(fontSize: 8),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text('کارمزد', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 8, height: 1.0)),
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 34,
+                  child: TextField(
+                    controller: _lbankFeeController,
+                    textAlign: TextAlign.center,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: const TextStyle(fontSize: 10),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                    ),
+                  ),
+                ),
+              ],
+            )),
+          ]),
+          const SizedBox(height: 5),
+          Row(children: [
+            Expanded(child: SizedBox(
+              height: 34,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.green.shade700,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: _saving ? null : _saveCompactLBankTrade,
+                child: Text(_saving ? '...' : 'ثبت معامله',
+                    style: const TextStyle(fontSize: 9)),
+              ),
+            )),
+            const SizedBox(width: 6),
+            Expanded(child: SizedBox(
+              height: 34,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade300,
+                  side: BorderSide(color: Colors.red.shade700),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: _saving ? null : _clearLBankTradeEntryFields,
+                child: const Text('حذف همه', style: TextStyle(fontSize: 9)),
+              ),
+            )),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _saveCompactLBankTrade() async {
+    if (_saving) return;
+    final symbol = _lbankAssetController.text.trim().toUpperCase();
+    final activeSymbol = _symbolController.text.trim().toUpperCase();
+    final entry = _toDoubleNullable(_entryController.text);
+    final margin = _toDoubleNullable(_marginController.text);
+    final leverage = _toDoubleNullable(_leverageController.text);
+    final liquidation = _toDoubleNullable(_liquidationPriceController.text);
+    final maintenanceRatio = _toDoubleNullable(_maintenanceMarginRatioController.text) ?? 0;
+    final fee = _toDoubleNullable(_lbankFeeController.text) ?? 0;
+    final budgetCost = _toDoubleNullable(_lbankBudgetCostController.text) ?? 0;
+    if (symbol.isEmpty) {
+      _showMessage('نماد دارایی را در باکس Asset وارد کن.');
+      return;
+    }
+    if (symbol != activeSymbol) {
+      _showMessage('برای اعمال نماد جدید، پس از واردکردن Asset دکمه Enter صفحه‌کلید را بزن.');
+      return;
+    }
+    if (entry == null || entry <= 0 || margin == null || margin <= 0 || leverage == null || leverage <= 0) {
+      _showMessage('قیمت ورود، مارجین و اهرم باید مقدار معتبر و بیشتر از صفر داشته باشند.');
+      return;
+    }
+    if (liquidation == null || liquidation <= 0 || maintenanceRatio < 0 || fee < 0 || budgetCost < 0) {
+      _showMessage('قیمت لیکوئید و نسبت مارجین نگهداری را بررسی کن.');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final trade = Trade(
+        tradeId: DateTime.now().toUtc().microsecondsSinceEpoch.toString(),
+        assetSymbol: symbol,
+        tradeDirection: _direction,
+        tradeType: _tradeType,
+        tradeStatus: TradeStatus.open,
+        tradeTimeframe: '',
+        marginMode: _marginMode,
+        liquidationPrice: liquidation,
+        maintenanceMarginRatio: maintenanceRatio,
+        budgetCost: budgetCost,
+        marginAmount: margin,
+        leverageValue: leverage,
+        volumeAmount: margin * leverage,
+        dollarRate: _toDouble(_dollarRateController.text),
+        feePerHundred: 0,
+        tradeFee: fee,
+        entryPrice: entry,
+        exitPrice: null,
+        stopPrice: null,
+        targetPrice: null,
+        entryTime: DateTime.now(),
+      );
+      await _tradeRepository.createTrade(trade);
+      await _assetRepository.saveSymbolIfAbsent(symbol);
+      if (!_savedAssetSymbols.contains(symbol)) {
+        _savedAssetSymbols = [..._savedAssetSymbols, symbol]..sort();
+      }
+      if (mounted) _showMessage('معامله $symbol با موفقیت در معاملات باز ثبت شد.');
+    } catch (error) {
+      if (mounted) _showMessage('ثبت معامله ناموفق بود: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+// ============================================================
+// بخش یادداشت جدید
+// ============================================================
+
+  Widget _buildNewTradeNoteSection() {
+    return _buildSection(
+      title: 'یادداشت جدید',
+      icon: Icons.note_add_outlined,
+      children: [
+        const Text(
+          'در این بخش می‌توانی یادداشت، تحلیل و نکات معامله را ثبت کنی.',
+        ),
+        const SizedBox(height: 12),
+        NewTradeNotePage(
+          key: const ValueKey('new_trade_note_form'),
+          embedded: true,
+          onSaved: () {
+            _loadTradeNotes();
+          },
+        ),
+      ],
+    );
+  }
+
+// ============================================================
+// بخش یادداشت‌ها
+// ============================================================
+
+  Future<void> _searchSavedNotes(String value) async {
+    final query = value.trim();
+    final requestId = ++_searchRequestId;
+
+    if (query.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _noteSearchResults = [];
+        _noteSearchError = null;
+        _noteSearchLoading = false;
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _noteSearchLoading = true;
+      _noteSearchError = null;
+      _selectedNoteResultIndex = null;
+    });
+
+    try {
+      final results = await _tradeNoteRepository.searchNoteMatches(query);
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _noteSearchResults = results;
+        _noteSearchLoading = false;
+      });
+    } catch (e) {
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _noteSearchLoading = false;
+        _noteSearchError = 'جست‌وجوی یادداشت‌ها ناموفق بود: $e';
+      });
+    }
+  }
+
+  void _openNoteSearchResult(Map<String, dynamic> result) {
+    final index = _noteSearchResults.indexOf(result);
+    if (index < 0) return;
+    setState(() => _selectedNoteResultIndex = index);
+  }
+
+  void _moveNoteMatch(int delta) {
+    if (_noteSearchResults.isEmpty) return;
+    final current = _selectedNoteResultIndex ?? 0;
+    final next =
+        (current + delta).clamp(0, _noteSearchResults.length - 1).toInt();
+    setState(() => _selectedNoteResultIndex = next);
+  }
+
+  Widget _buildSelectedNoteResult() {
+    final index = _selectedNoteResultIndex;
+    if (index == null || index < 0 || index >= _noteSearchResults.length) {
+      return const SizedBox.shrink();
+    }
+    final result = _noteSearchResults[index];
+    final note = Map<String, dynamic>.from(result['note'] as Map);
+    final field = result['field']?.toString() ?? '';
+    final query = result['query']?.toString() ?? '';
+    final rawOffset = result['match_start'];
+    final offset = rawOffset is num ? rawOffset.toInt() : null;
+    final title = note['title']?.toString().trim().isNotEmpty == true
+        ? note['title'].toString()
+        : 'بدون عنوان';
+    return _buildSection(
+      title: 'یادداشت انتخاب‌شده: $title',
+      icon: Icons.article_outlined,
+      children: [
+        Row(children: [
+          Expanded(
+              child: Text(
+                  'نتیجه ${numbers.formatInteger(index + 1)} از ${numbers.formatInteger(_noteSearchResults.length)}')),
+          IconButton(
+              tooltip: 'کلمه/نتیجه قبلی',
+              onPressed: index > 0 ? () => _moveNoteMatch(-1) : null,
+              icon: const Icon(Icons.skip_previous)),
+          IconButton(
+              tooltip: 'کلمه/نتیجه بعدی',
+              onPressed: index < _noteSearchResults.length - 1
+                  ? () => _moveNoteMatch(1)
+                  : null,
+              icon: const Icon(Icons.skip_next)),
+          IconButton(
+              tooltip: 'بستن یادداشت',
+              onPressed: () => setState(() => _selectedNoteResultIndex = null),
+              icon: const Icon(Icons.close)),
+        ]),
+        NewTradeNotePage(
+          key: ValueKey('searched_note_${note['id']}_${field}_${offset ?? 0}'),
+          note: note,
+          initialSearchTerm: query,
+          initialMatchField: field,
+          initialMatchOffset: offset,
+          embedded: true,
+          onSaved: () {
+            setState(() => _selectedNoteResultIndex = null);
+            _loadTradeNotes();
+            if (_noteSearchController.text.trim().isNotEmpty) {
+              _searchSavedNotes(_noteSearchController.text);
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNoteSearchSection() {
+    return _buildSection(
+      title: 'جست‌وجوی یادداشت‌ها',
+      icon: Icons.search,
+      children: [
+        TextField(
+          controller: _noteSearchController,
+          textDirection: TextDirection.rtl,
+          onChanged: _searchSavedNotes,
+          decoration: InputDecoration(
+            hintText: 'جست‌وجو در عنوان، متن، موضوع، برچسب و دارایی',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(
+              tooltip: 'پاک‌کردن جست‌وجو',
+              onPressed: () {
+                _noteSearchController.clear();
+                _searchSavedNotes('');
+              },
+              icon: const Icon(Icons.clear),
+            ),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_noteSearchLoading) const LinearProgressIndicator(),
+        if (_noteSearchError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              _noteSearchError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (!_noteSearchLoading &&
+            _noteSearchError == null &&
+            _noteSearchController.text.trim().isNotEmpty &&
+            _noteSearchResults.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('نتیجه‌ای پیدا نشد.'),
+          ),
+        ..._noteSearchResults.map((result) {
+          final note = Map<String, dynamic>.from(result['note'] as Map);
+          final title = note['title']?.toString() ?? 'بدون عنوان';
+          final fieldLabel = result['field_label']?.toString() ?? 'یادداشت';
+          final matchedText = result['matched_text']?.toString() ?? '';
+          final startValue = result['match_start'];
+          final endValue = result['match_end'];
+          final start = startValue is num ? startValue.toInt() : 0;
+          final end = endValue is num ? endValue.toInt() : 0;
+
+          final safeStart = start.clamp(0, matchedText.length).toInt();
+          final safeEnd = end.clamp(safeStart, matchedText.length).toInt();
+          final prefixStart =
+              (safeStart - 35).clamp(0, matchedText.length).toInt();
+          final suffixEnd = (safeEnd + 55).clamp(0, matchedText.length).toInt();
+
+          final prefix = matchedText.substring(prefixStart, safeStart);
+          final match = matchedText.substring(safeStart, safeEnd);
+          final suffix = matchedText.substring(safeEnd, suffixEnd);
+
+          return Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('محل تطبیق: $fieldLabel'),
+                  const SizedBox(height: 4),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        if (prefixStart > 0) const TextSpan(text: '…'),
+                        TextSpan(text: prefix),
+                        TextSpan(
+                          text: match,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            backgroundColor:
+                                Theme.of(context).colorScheme.primaryContainer,
+                          ),
+                        ),
+                        TextSpan(text: suffix),
+                        if (suffixEnd < matchedText.length)
+                          const TextSpan(text: '…'),
+                      ],
+                    ),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.rtl,
+                  ),
+                ],
+              ),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () => _openNoteSearchResult(result),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildTradeNotesSection() {
+    return _buildSection(
+      title: 'یادداشت‌ها',
+      icon: Icons.library_books_outlined,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _loadTradeNotes,
+              icon: const Icon(Icons.refresh),
+              label: const Text('به‌روزرسانی فهرست'),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () {
+                Navigator.of(context)
+                    .push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const notes_manager.TradeNotesPage(),
+                      ),
+                    )
+                    .then((_) => _loadTradeNotes());
+              },
+              icon: const Icon(Icons.manage_search_outlined),
+              label: const Text('مدیریت کامل یادداشت‌ها'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showNewNoteSection = true),
+              icon: const Icon(Icons.note_add_outlined),
+              label: const Text('یادداشت جدید'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_tradeNotesLoading)
+          const Center(child: CircularProgressIndicator())
+        else if (_tradeNotesError != null)
+          Text(
+            _tradeNotesError!,
+            style: const TextStyle(color: Colors.red),
+          )
+        else if (_tradeNotes.isEmpty)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('هنوز یادداشتی ذخیره نشده است.'),
+            ),
+          )
+        else
+          ..._tradeNotes.map((note) {
+            final title = note['title']?.toString().trim().isNotEmpty == true
+                ? note['title'].toString()
+                : 'بدون عنوان';
+
+            final content = note['content']?.toString() ?? '';
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                title: Text(title),
+                subtitle: content.trim().isEmpty
+                    ? null
+                    : Text(
+                        content,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                isThreeLine: content.trim().isNotEmpty,
+                trailing: const Icon(Icons.notes_outlined),
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  // ============================================================
+  // وضعیت لحظه‌ای
+  // ============================================================
+
+  Widget _buildMetricsSection() {
+    return _buildSection(
+      title: 'وضعیت لحظه‌ای (Live Metrics)',
+      icon: Icons.analytics_outlined,
+      children: [
+        _metricRow(
+          'تغییر قیمت نسبت به ورود',
+          '${_formatPercent(_priceChangePercent)}%',
+          englishTitle: 'Price Change vs Entry',
+        ),
+        _metricRow(
+          'اثر روی مارجین',
+          '${_formatMoney(_marginEffectDollar)}  |  '
+              '${_formatPercent(_marginEffectPercent)}%',
+          englishTitle: 'Margin Effect',
+        ),
+        _metricRow(
+          'سود و زیان',
+          _formatMoney(_livePnl),
+          englishTitle: 'PnL',
+        ),
+        _metricRow(
+          'بازده سرمایه',
+          '${_formatPercent(_liveRoiPercent)}%  |  '
+              '${_formatMoney(_liveRoiDollar)}',
+          englishTitle: 'ROI',
+        ),
+        _metricRow(
+          'ریسک تا حد ضرر',
+          '${_formatMoney(_liveRiskDollar)}  |  '
+              '${_formatPercent(_liveRiskPercent)}%',
+          englishTitle: 'Risk to Stop Loss',
+        ),
+        _metricRow(
+          'نسبت ریسک به ریوارد لحظه‌ای',
+          _liveRiskReward > 0 ? '1 : ${_formatNumber(_liveRiskReward)}' : '-',
+          englishTitle: 'Live R:R',
+        ),
+        _metricRow(
+          'مدت معامله',
+          _formatDuration(
+            _durationSeconds,
+          ),
+          englishTitle: 'Trade Duration',
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // موقعیت قیمت
+  // ============================================================
+
+  Widget _buildDrawdownSection() {
+    return _buildSection(
+      title: 'افت سرمایه (Drawdown)',
+      icon: Icons.warning_amber_outlined,
+      children: [
+        _metricRow(
+          'بیشترین افت قیمت',
+          '${_formatPercent(_maxDrawdownPricePercent)}%',
+          englishTitle: 'Maximum Price Drawdown',
+        ),
+        _metricRow(
+          'افت دلاری',
+          _formatMoney(
+            _maxDrawdownDollar,
+          ),
+          englishTitle: 'Dollar Drawdown',
+        ),
+        _metricRow(
+          'افت نسبت به مارجین',
+          '${_formatPercent(_maxDrawdownMarginPercent)}%',
+          englishTitle: 'Drawdown / Margin',
+        ),
+      ],
+    );
+  }
+
+  void _updateDrawdown({
+    bool updateUi = true,
+  }) {
+    final entry =
+        _entryPreciseValue ?? _toDoubleNullable(_entryController.text);
+
+    if (entry == null || entry <= 0 || _livePrice == null) {
+      return;
+    }
+
+    final current = _livePrice!;
+
+    double adversePercent;
+
+    if (_direction == TradeDirection.long) {
+      adversePercent = ((entry - current) / entry) * 100;
+    } else {
+      adversePercent = ((current - entry) / entry) * 100;
+    }
+
+    if (adversePercent < 0) {
+      adversePercent = 0;
+    }
+
+    final margin = _toDouble(
+      _marginController.text,
+    );
+
+    final drawdownDollar = _volume * adversePercent / 100;
+
+    final marginPercent = margin > 0 ? drawdownDollar / margin * 100 : 0;
+
+    if (adversePercent > _maxDrawdownPricePercent) {
+      _maxDrawdownPricePercent = adversePercent;
+
+      _maxDrawdownDollar = drawdownDollar;
+
+      _maxDrawdownMarginPercent = marginPercent.toDouble();
+
+      if (updateUi && mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  // ============================================================
+  // اطلاعات معامله
+  // ============================================================
+
+  Widget _buildGeneralSection() {
+    return _buildSection(
+      title: 'اطلاعات معامله (Trade Information)',
+      icon: Icons.info_outline,
+      children: [
+        _buildDirectionSelector(),
+        const SizedBox(height: 10),
+        _buildMarginModeSelector(),
+      ],
+    );
+  }
+
+  // ============================================================
+  // زمان ثبت معامله
+  // ============================================================
+
+  Widget _buildTradeTimeSection() {
+    return _buildSection(
+      title: 'زمان ثبت معامله (Trade Time)',
+      icon: Icons.schedule_outlined,
+      children: [
+        InkWell(
+          onTap: _selectEntryDateTime,
+          borderRadius: BorderRadius.circular(
+            12,
+          ),
+          child: InputDecorator(
+            decoration: _inputDecoration(
+              label: 'زمان ثبت معامله',
+              englishLabel: 'Trade Time',
+              suffixIcon: const Icon(
+                Icons.calendar_today,
+              ),
+            ),
+            child: Text(
+              _formatEntryDate(),
+            ),
+          ),
+        ),
+        const SizedBox(
+          height: 7,
+        ),
+        Text(
+          'تقویم نمایش: شمسی (Jalali)',
+          style: TextStyle(
+            fontSize: 12,
+            color: AppColors.secondaryText,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================
+  // تصاویر
+  // ============================================================
+
+  Widget _buildImagesSection() {
+    return _buildSection(
+      title: 'تصاویر (Images)',
+      icon: Icons.image_outlined,
+      children: [
+        OutlinedButton.icon(
+          onPressed: _pickImages,
+          icon: const Icon(
+            Icons.add_photo_alternate_outlined,
+          ),
+          label: const Text(
+            'افزودن تصویر',
+          ),
+        ),
+        if (_imagePaths.isNotEmpty) ...[
+          const SizedBox(
+            height: 12,
+          ),
+          SizedBox(
+            height: 110,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _imagePaths.length,
+              separatorBuilder: (context, index) => const SizedBox(
+                width: 8,
+              ),
+              itemBuilder: (context, index) {
+                final path = _imagePaths[index];
+
+                return Stack(
+                  children: [
+                    GestureDetector(
+                      onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => Dialog(
+                              child: InteractiveViewer(
+                                  child: Image.file(File(path),
+                                      fit: BoxFit.contain)))),
+                      onLongPress: () => _replaceImage(index),
+                      child: Container(
+                        width: 110,
+                        height: 110,
+                        alignment: Alignment.center,
+                        child: Image.file(
+                          File(path),
+                          width: 110,
+                          height: 110,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 3,
+                      right: 3,
+                      child: InkWell(
+                        onTap: () {
+                          _removeImage(
+                            index,
+                          );
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.imageDeleteBackground,
+                          ),
+                          padding: const EdgeInsets.all(
+                            4,
+                          ),
+                          child: Icon(
+                            Icons.close,
+                            color: AppColors.imageDeleteIcon,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ============================================================
+  // ثبت معامله
+  // ============================================================
+  Widget _buildTopActionRow() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _compactNumberField(
+            controller: _dollarRateController,
+            label: 'قیمت هر دلار به تومان',
+            englishLabel: 'USD / Toman',
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: 110,
+              height: 34,
+              child: TextField(
+                controller: _feeController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(fontSize: 11),
+                decoration: _inputDecoration(
+                  label: 'کارمزد',
+                  englishLabel: 'Fee',
+                  suffixText: '%',
+                ).copyWith(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  labelStyle: const TextStyle(fontSize: 10),
+                  floatingLabelStyle: const TextStyle(fontSize: 9),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _saving ? null : _saveTrade,
+              icon: _saving
+                  ? SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.buttonText,
+                      ),
+                    )
+                  : const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'در حال ذخیره...' : 'ثبت معامله'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // Section
+  // ============================================================
+// ============================================================
+// بخش عمومی صفحه
+// ============================================================
+  Widget _buildSection({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    final bool hasTitle = title.trim().isNotEmpty;
+
+    return Padding(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasTitle) ...[
+            Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 21,
+                  color: AppColors.button,
+                ),
+                const SizedBox(
+                  width: 8,
+                ),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(
+              height: 14,
+            ),
+          ],
+          ...children,
+        ],
+      ),
+    );
+  }
+// ============================================================
+// استایل ورودی
+// ============================================================
+
+  InputDecoration _inputDecoration({
+    required String label,
+    String? englishLabel,
+    String? hint,
+    String? suffixText,
+    String? helperText,
+    Widget? suffixIcon,
+  }) {
+    final Widget? bilingualLabel = englishLabel == null
+        ? null
+        : Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label ',
+                  style: const TextStyle(
+                    fontSize: 14,
+                  ),
+                ),
+                TextSpan(
+                  text: '($englishLabel)',
+                  style: const TextStyle(
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    return InputDecoration(
+      labelText: englishLabel == null ? label : null,
+      label: bilingualLabel,
+      hintText: hint,
+      suffixText: suffixText,
+      helperText: helperText,
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.inputBackground,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: UnderlineInputBorder(
+        borderSide: BorderSide(
+          color: AppColors.inputFocusedBorder,
+          width: 2,
+        ),
+      ),
+      errorBorder: UnderlineInputBorder(
+        borderSide: BorderSide(
+          color: AppColors.inputErrorBorder,
+          width: 1,
+        ),
+      ),
+      focusedErrorBorder: UnderlineInputBorder(
+        borderSide: BorderSide(
+          color: AppColors.inputErrorBorder,
+          width: 2,
+        ),
+      ),
+    );
+  }
+
+  Widget _numberField({
+    required TextEditingController controller,
+    required String label,
+    required String englishLabel,
+    String? suffixText,
+  }) {
+    return TextField(
+      controller: controller,
+      onChanged: (value) => _onPriceChanged(controller, value),
+      onEditingComplete: () {
+        final exact = _exactPriceFor(controller);
+        if (exact != null) {
+          final formatted = _formatAssetPrice(exact);
+          controller.value = TextEditingValue(
+            text: formatted,
+            selection: TextSelection.collapsed(offset: formatted.length),
+          );
+        }
+        FocusScope.of(context).unfocus();
+      },
+      keyboardType: const TextInputType.numberWithOptions(
+        decimal: true,
+      ),
+      decoration: _inputDecoration(
+        label: label,
+        englishLabel: englishLabel,
+        suffixText: suffixText,
+      ),
+    );
+  }
+
+  // ============================================================
+  // نمایش متریک
+  // ============================================================
+
+  Widget _metricRow(
+    String title,
+    String value, {
+    String? englishTitle,
+  }) {
+    final parsed = double.tryParse(
+      numbers.normalizeNumberInput(value).replaceAll(
+            RegExp(r'[^0-9.\-]'),
+            '',
+          ),
+    );
+
+    Color valueColor = AppColors.text;
+
+    if (parsed != null) {
+      if (parsed > 0) {
+        valueColor = AppColors.profit;
+      } else if (parsed < 0) {
+        valueColor = AppColors.loss;
+      }
+    }
+
+    final Widget titleWidget = englishTitle == null
+        ? Text(
+            title,
+            style: TextStyle(
+              color: AppColors.secondaryText,
+            ),
+          )
+        : Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$title ',
+                  style: TextStyle(
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+                TextSpan(
+                  text: '($englishTitle)',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    return Padding(
+      padding: const EdgeInsets.only(
+        bottom: 9,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: titleWidget,
+          ),
+          const SizedBox(
+            width: 8,
+          ),
+          Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: valueColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ============================================================
+  // ابزارهای محاسباتی
+  // ============================================================
+
+  double _toDouble(
+    String value,
+  ) {
+    return double.tryParse(
+          numbers.normalizeNumberInput(value).replaceAll(',', '').trim(),
+        ) ??
+        0;
+  }
+
+  double? _toDoubleNullable(
+    String value,
+  ) {
+    return double.tryParse(
+      numbers.normalizeNumberInput(value).replaceAll(',', '').trim(),
+    );
+  }
+
+  String _formatNumber(
+    double value,
+  ) {
+    return numbers.formatNumber(value, decimals: 4);
+  }
+
+  String _formatMoney(
+    double value,
+  ) {
+    return numbers.formatNumber(value, decimals: 2, trimTrailingZeros: false);
+  }
+
+  String _formatPercent(
+    double value,
+  ) {
+    return numbers.formatNumber(value, decimals: 2, trimTrailingZeros: false);
+  }
+
+  String formatPercentValue(
+    double value,
+    double base,
+  ) {
+    if (base <= 0) {
+      return '0.00';
+    }
+
+    return _formatPercent(
+      (value / base) * 100,
+    );
+  }
+
+  String _formatDuration(
+    int seconds,
+  ) {
+    final hours = seconds ~/ 3600;
+
+    final minutes = (seconds % 3600) ~/ 60;
+
+    final secs = seconds % 60;
+
+    return numbers.formatDigits('${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${secs.toString().padLeft(2, '0')}');
+  }
+
+  void _showMessage(
+    String message,
+  ) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(
+      SnackBar(
+        content: Text(message),
+      ),
+    );
+  }
+
+  // ============================================================
+  // Build
+  // ============================================================
+
   @override
-  bool shouldRepaint(covariant _InkPainter oldDelegate) => true;
+  Widget build(
+    BuildContext context,
+  ) {
+    if (_loading) {
+      return Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(
+            color: AppColors.button,
+          ),
+        ),
+      );
+    }
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(_noteFontSize / 14),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(
+          textTheme: Theme.of(context).textTheme.apply(
+                fontFamily:
+                    _customNoteFontPath == null ? null : _customNoteFontFamily,
+              ),
+          primaryTextTheme: Theme.of(context).primaryTextTheme.apply(
+                fontFamily:
+                    _customNoteFontPath == null ? null : _customNoteFontFamily,
+              ),
+        ),
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'کابین معاملاتی',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            actions: [
+              if (_livePrice != null)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 190),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.wifi_tethering, color: AppColors.livePrice, size: 17),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          '${_symbolController.text.trim().toUpperCase()}  ${_formatAssetPrice(_livePrice!)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.livePrice),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.profit.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text('LIVE', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: AppColors.profit)),
+                      ),
+                    ],
+                  ),
+                ),
+              PopupMenuButton<String>(
+                tooltip: 'تنظیمات کابین',
+                icon: const Icon(Icons.settings_outlined),
+                onSelected: (value) {
+                  if (value == 'stop_alert') {
+                    _toggleStopAlert();
+                  } else if (value == 'target_alert') {
+                    _toggleTargetAlert();
+                  } else if (value.startsWith('decimals_')) {
+                    final digits = int.tryParse(value.substring(9));
+                    if (digits != null && digits >= 0 && digits <= 4) {
+                      setState(() => _priceDecimalDigits = digits);
+                      _applyPriceDisplayPrecision();
+                    }
+                  }
+                },
+                itemBuilder: (context) => [
+                  CheckedPopupMenuItem<String>(value: 'stop_alert', checked: _stopAlertEnabled, child: const Text('هشدار حد ضرر')),
+                  CheckedPopupMenuItem<String>(value: 'target_alert', checked: _targetAlertEnabled, child: const Text('هشدار حد سود')),
+                  const PopupMenuDivider(),
+                  for (var digits = 0; digits <= 4; digits++)
+                    CheckedPopupMenuItem<String>(
+                      value: 'decimals_$digits',
+                      checked: _priceDecimalDigits == digits,
+                      child: Text('اعشار قیمت: $digits'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  14,
+                  14,
+                  14,
+                  30,
+                ),
+                children: [
+                  // نمودار کندلی مستقل LBank؛ جدا از WebView سایت‌های سریع.
+                  LBankCandlestickChart(
+                    key: const ValueKey('lbank-independent-kline-chart'),
+                    symbol: _symbolController.text.trim().isEmpty
+                        ? 'GOLDUSDT'
+                        : _symbolController.text.trim().toUpperCase(),
+                  ),
+
+                  // ماشین‌حساب معاملاتی
+                  _buildTopSummarySection(),
+                  const Divider(height: 22, thickness: 1),
+
+                  // قیمت ورود، حد سود و حد ضرر
+                  _buildPriceSection(),
+
+                  // سرمایه، حجم و اهرم
+                  _buildCapitalSection(),
+                  const Divider(height: 22, thickness: 1),
+
+                  _buildOptionalSectionToggles(),
+
+                  // دسترسی به سایت‌ها بعد از تنظیم نمایش بخش‌های اختیاری
+                  if (_showWebsitesSection) ...[
+                    _buildQuickWebsitesSection(),
+                    const Divider(height: 22, thickness: 1),
+                  ],
+
+                  const Divider(height: 18, thickness: 1),
+                  _buildPreTradeSection(),
+
+                  _buildImagesSection(),
+                  _buildCustomFieldsSection(),
+                  _buildTradeTimeSection(),
+
+                  // قیمت دلار و کارمزد در پایین فرم، پیش از ثبت نهایی
+                  _buildTopActionRow(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // Dispose
+  // ============================================================
+
+  @override
+  void dispose() {
+    _tickerSubscription?.cancel();
+
+    _uiTimer?.cancel();
+
+    _lbankService.dispose();
+    _noteSearchController.dispose();
+
+    _symbolController.dispose();
+    _lbankAssetController.dispose();
+    _symbolFocusNode.dispose();
+    _marginController.dispose();
+    _dollarRateController.dispose();
+    _volumeController.dispose();
+    _leverageController.dispose();
+    _entryController.dispose();
+    _liquidationPriceController.dispose();
+    _maintenanceMarginRatioController.dispose();
+    _lbankFeeController.dispose();
+    _lbankBudgetCostController.dispose();
+    _exitController.dispose();
+    _stopController.dispose();
+    _targetController.dispose();
+    _feeController.dispose();
+    _rrController.dispose();
+
+    for (final controller in _customTextControllers.values) {
+      controller.dispose();
+    }
+
+    for (final controller in _preTradeControllers.values) {
+      controller.dispose();
+    }
+
+    super.dispose();
+  }
 }
