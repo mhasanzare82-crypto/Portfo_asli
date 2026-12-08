@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../libraries/settings/settings.dart';
 
 class AppColors {
   // =========================
@@ -234,7 +234,7 @@ class AppColors {
   };
 
   static Future<void> restoreDefaults() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     for (final key in colorKeys) {
       final value = defaultColors[key];
@@ -535,7 +535,7 @@ class AppColors {
     String key,
     Color color,
   ) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     await prefs.setInt(
       'app_color_$key',
@@ -548,7 +548,7 @@ class AppColors {
   // ============================================================
 
   static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     for (final key in colorKeys) {
       final value = prefs.getInt('app_color_$key');
@@ -611,7 +611,7 @@ class AppColors {
   static Future<void> saveColorPreset(
     String name,
   ) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     final presets = await getColorPresets();
 
@@ -630,7 +630,7 @@ class AppColors {
   // ============================================================
 
   static Future<Map<String, Map<String, dynamic>>> getColorPresets() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     final raw = prefs.getString(
       'color_presets',
@@ -670,7 +670,7 @@ class AppColors {
   static Future<void> deleteColorPreset(
     String name,
   ) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     final presets = await getColorPresets();
 
@@ -699,7 +699,7 @@ class AppColors {
 
     applyColors(colors);
 
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
 
     for (final key in colorKeys) {
       final color = getColor(key);
