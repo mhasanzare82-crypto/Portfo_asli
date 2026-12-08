@@ -1,7 +1,2 @@
-class Ticker {
-  final double price;
-
-  const Ticker({
-    required this.price,
-  });
-}
+/// Backward-compatible export; implementation lives in market_data.
+export '../libraries/market_data/src/ticker.dart';
