@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../models/ticker.dart';
-import '../models/trade.dart';
+import '../libraries/market_data/market_data.dart';
 import '../libraries/trades/trade_records.dart';
-import '../services/lbank_service.dart';
 import 'color_settings_page.dart';
 import 'trade_details_page.dart';
 import '../utils/number_formatter.dart' as numbers;
