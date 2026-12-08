@@ -6,7 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import '../utils/number_formatter.dart' as numbers;
 
-import '../repositories/trade_note_repository.dart';
+import '../libraries/notes/trade_notes.dart';
 import 'trade_note_detail_page.dart';
 
 class TradeNotesListPage extends StatefulWidget {
