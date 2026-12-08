@@ -1,11 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../models/price_alert.dart';
-import '../repositories/price_alert_repository.dart';
-import '../services/notification_service.dart';
+import '../libraries/alerts/price_alerts.dart';
+// Alert persistence is provided by the alerts library.
+// Notifications are provided by the alerts library.
 import 'color_settings_page.dart';
-import '../utils/number_formatter.dart' as numbers;
+import '../libraries/core/formatting.dart' as numbers;
 
 class PriceAlertsPage extends StatefulWidget {
   const PriceAlertsPage({
