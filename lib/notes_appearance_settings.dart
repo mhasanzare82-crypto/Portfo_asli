@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'libraries/settings/settings.dart';
 
 class NotesFontSettings {
   final String appFontFamily;
@@ -157,7 +157,7 @@ class NotesAppearanceSettings {
       theme
     ];
     customThemes.value = next;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     await prefs.setString(
         _themesKey, jsonEncode(next.map((item) => item.toJson()).toList()));
   }
@@ -165,7 +165,7 @@ class NotesAppearanceSettings {
   static Future<void> deleteCustomTheme(String id) async {
     customThemes.value =
         customThemes.value.where((item) => item.id != id).toList();
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     await prefs.setString(_themesKey,
         jsonEncode(customThemes.value.map((item) => item.toJson()).toList()));
   }
@@ -206,7 +206,7 @@ class NotesAppearanceSettings {
       colors.value[key] ?? _defaults[key] ?? Colors.white;
 
   static Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     final rawColors = prefs.getString(_colorsKey);
     if (rawColors != null) {
       try {
@@ -248,21 +248,21 @@ class NotesAppearanceSettings {
     if (!_defaults.containsKey(key)) return;
     final next = Map<String, Color>.from(colors.value)..[key] = value;
     colors.value = next;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     await prefs.setString(
         _colorsKey, jsonEncode(next.map((k, v) => MapEntry(k, v.value))));
   }
 
   static Future<void> setFonts(NotesFontSettings value) async {
     fonts.value = value;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     await prefs.setString(_fontsKey, jsonEncode(value.toJson()));
   }
 
   static Future<void> reset() async {
     colors.value = Map<String, Color>.from(_defaults);
     fonts.value = const NotesFontSettings();
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await AppSettingsRepository.getInstance();
     await prefs.remove(_colorsKey);
     await prefs.remove(_fontsKey);
   }
