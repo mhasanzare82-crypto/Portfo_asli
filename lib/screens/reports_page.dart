@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../libraries/trade_tools/trade_tools.dart';
+import '../libraries/analytics/analytics.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/trades/trade_records.dart';
 
@@ -174,157 +175,40 @@ class _ReportsPageState extends State<ReportsPage> {
     }
   }
 
-  double _pnl(Trade trade) {
-    if (trade.exitPrice == null) {
-      return 0;
-    }
+  TradePerformanceAnalytics get _analytics =>
+      TradePerformanceAnalytics(_closedTrades);
 
-    return PnlCalculator.netPnl(
-      trade,
-      trade.exitPrice!,
-    );
-  }
+  double _pnl(Trade trade) => _analytics.pnl(trade);
 
-  double get _totalPnl {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) => sum + _pnl(trade),
-    );
-  }
+  double get _totalPnl => _analytics.totalPnl;
 
-  double get _totalProfit {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) {
-        final value = _pnl(trade);
+  double get _totalProfit => _analytics.totalProfit;
 
-        return sum + (value > 0 ? value : 0);
-      },
-    );
-  }
+  double get _totalLoss => _analytics.totalLoss;
 
-  double get _totalLoss {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) {
-        final value = _pnl(trade);
+  double get _totalFees => _analytics.totalFees;
 
-        return sum + (value < 0 ? value.abs() : 0);
-      },
-    );
-  }
+  int get _winningTrades => _analytics.winningTrades;
 
-  double get _totalFees {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) => sum + trade.tradeFee,
-    );
-  }
+  int get _losingTrades => _analytics.losingTrades;
 
-  int get _winningTrades {
-    return _closedTrades.where((trade) => _pnl(trade) > 0).length;
-  }
+  double get _winRate => _analytics.winRate;
 
-  int get _losingTrades {
-    return _closedTrades.where((trade) => _pnl(trade) < 0).length;
-  }
+  double get _averagePnl => _analytics.averagePnl;
 
-  double get _winRate {
-    if (_closedTrades.isEmpty) {
-      return 0;
-    }
+  Trade? get _bestTrade => _analytics.bestTrade;
 
-    return _winningTrades / _closedTrades.length * 100;
-  }
+  Trade? get _worstTrade => _analytics.worstTrade;
 
-  double get _averagePnl {
-    if (_closedTrades.isEmpty) {
-      return 0;
-    }
+  Map<String, double> get _assetPnl => _analytics.assetPnl;
 
-    return _totalPnl / _closedTrades.length;
-  }
+  Map<String, double> get _directionPnl => _analytics.directionPnl;
 
-  Trade? get _bestTrade {
-    if (_closedTrades.isEmpty) {
-      return null;
-    }
+  Map<String, double> get _typePnl => _analytics.typePnl;
 
-    return _closedTrades.reduce(
-      (a, b) => _pnl(a) >= _pnl(b) ? a : b,
-    );
-  }
+  Map<String, double> get _timeframePnl => _analytics.timeframePnl;
 
-  Trade? get _worstTrade {
-    if (_closedTrades.isEmpty) {
-      return null;
-    }
-
-    return _closedTrades.reduce(
-      (a, b) => _pnl(a) <= _pnl(b) ? a : b,
-    );
-  }
-
-  Map<String, double> get _assetPnl {
-    final result = <String, double>{};
-
-    for (final trade in _closedTrades) {
-      final symbol = trade.assetSymbol;
-
-      result[symbol] = (result[symbol] ?? 0) + _pnl(trade);
-    }
-
-    return result;
-  }
-
-  Map<String, double> get _directionPnl {
-    final result = <String, double>{
-      'Long': 0,
-      'Short': 0,
-    };
-
-    for (final trade in _closedTrades) {
-      final key =
-          trade.tradeDirection == TradeDirection.long ? 'Long' : 'Short';
-
-      result[key] = (result[key] ?? 0) + _pnl(trade);
-    }
-
-    return result;
-  }
-
-  Map<String, double> get _typePnl {
-    final result = <String, double>{
-      'Scalp': 0,
-      'Day Trade': 0,
-    };
-
-    for (final trade in _closedTrades) {
-      final key = trade.tradeType == TradeType.scalp ? 'Scalp' : 'Day Trade';
-
-      result[key] = (result[key] ?? 0) + _pnl(trade);
-    }
-
-    return result;
-  }
-
-  Map<String, double> get _timeframePnl {
-    final result = <String, double>{};
-
-    for (final trade in _closedTrades) {
-      final timeframe = trade.tradeTimeframe.trim().isEmpty
-          ? 'Unknown'
-          : trade.tradeTimeframe;
-
-      result[timeframe] = (result[timeframe] ?? 0) + _pnl(trade);
-    }
-
-    return result;
-  }
-
-  double get _currentBalance {
-    return _initialBalance + _totalPnl;
-  }
+  double get _currentBalance => _analytics.currentBalance(_initialBalance);
 
   String _formatNumber(double value) {
     return numbers.formatNumber(value, decimals: 2, trimTrailingZeros: false);
