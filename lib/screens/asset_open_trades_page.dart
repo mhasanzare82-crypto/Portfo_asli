@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/ticker.dart';
 import '../models/trade.dart';
-import '../repositories/trade_repository.dart';
+import '../libraries/trades/trade_records.dart';
 import '../services/lbank_service.dart';
 import '../widgets/trade_card.dart';
 import 'color_settings_page.dart';
@@ -32,7 +32,7 @@ class AssetOpenTradesPage extends StatefulWidget {
 class _AssetOpenTradesPageState extends State<AssetOpenTradesPage> {
   final LBankService _lbankService = LBankService();
 
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
 
   StreamSubscription<Ticker>? _tickerSubscription;
 
@@ -68,7 +68,7 @@ class _AssetOpenTradesPageState extends State<AssetOpenTradesPage> {
       _loading = true;
     });
 
-    final trades = await _tradeRepository.getTradesByAsset(
+    final trades = await _tradeService.getTradesByAsset(
       widget.assetSymbol,
     );
 
