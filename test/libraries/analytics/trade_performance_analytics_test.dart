@@ -35,7 +35,7 @@ void main() {
     );
     final second = makeTrade(
       id: '2',
-      exitPrice: 95,
+      exitPrice: 105,
       exitTime: DateTime.utc(2026, 1, 3),
       direction: TradeDirection.short,
       type: TradeType.day,
