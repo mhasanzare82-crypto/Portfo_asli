@@ -9,7 +9,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 
-import '../libraries/storage/storage.dart';
 import '../libraries/media/image_tools.dart';
 
 class CustomImageGalleryPage extends StatefulWidget {
