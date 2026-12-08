@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../utils/number_formatter.dart' as numbers;
-import '../repositories/pre_trade_repository.dart';
+import '../libraries/pre_trade/pre_trade.dart';
 import 'color_settings_page.dart';
 
 class PreTradeManagementPage extends StatefulWidget {
