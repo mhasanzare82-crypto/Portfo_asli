@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../repositories/trade_note_repository.dart';
+import '../libraries/notes/trade_notes.dart';
 import 'trade_note_detail_page.dart';
 
 class TradeNoteFilteredListPage extends StatefulWidget {
