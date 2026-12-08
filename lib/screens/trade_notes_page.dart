@@ -44,7 +44,7 @@ import 'new_trade_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
 import 'lbank_futures_chart_page.dart';
 
-import '../widgets/lbank_positions_panel.dart';
+import '../libraries/market_data/lbank_positions.dart';
 
 class NewTradePage extends StatefulWidget {
   const NewTradePage({
