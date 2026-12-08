@@ -3544,7 +3544,7 @@ class _NewTradePageState extends State<NewTradePage> {
         targetPrice: null,
         entryTime: DateTime.now(),
       );
-      await _tradeRepository.createTrade(trade);
+      await _tradeService.createTrade(trade);
       await _assetRepository.saveSymbolIfAbsent(symbol);
       if (!_savedAssetSymbols.contains(symbol)) {
         _savedAssetSymbols = [..._savedAssetSymbols, symbol]..sort();
