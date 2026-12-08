@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../libraries/trade_tools/trade_tools.dart';
 import '../libraries/analytics/analytics.dart';
+import '../libraries/shared_ui/shared_ui.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/trades/trade_records.dart';
 
@@ -565,10 +566,8 @@ class _ReportsPageState extends State<ReportsPage> {
 
   Widget _buildBody() {
     if (_loading) {
-      return Center(
-        child: CircularProgressIndicator(
-          color: AppColors.button,
-        ),
+      return AppLoadingView(
+        color: AppColors.button,
       );
     }
 
