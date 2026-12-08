@@ -12,8 +12,8 @@ import 'package:docx_dart/docx_dart.dart' as docx;
 import 'package:docx_dart/src/shared.dart' show Inches;
 import 'package:docx_to_text/docx_to_text.dart';
 
-import '../database/app_database.dart';
-import '../repositories/pre_trade_repository.dart';
+import '../libraries/storage/storage.dart';
+import '../libraries/pre_trade/pre_trade.dart';
 
 class ImportExportPage extends StatefulWidget {
   const ImportExportPage({super.key});
