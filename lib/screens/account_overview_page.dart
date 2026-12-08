@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../calculators/pnl_calculator.dart';
-import '../database/app_database.dart';
-import '../models/trade.dart';
-import '../repositories/trade_repository.dart';
+import '../libraries/trade_tools/trade_tools.dart';
+import '../libraries/storage/storage.dart';
+import '../libraries/trades/trade_records.dart';
+
 import 'color_settings_page.dart';
 import '../utils/number_formatter.dart' as numbers;
 
@@ -17,7 +17,7 @@ class AccountOverviewPage extends StatefulWidget {
 }
 
 class _AccountOverviewPageState extends State<AccountOverviewPage> {
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
 
   final AppDatabase _database = AppDatabase.instance;
 
@@ -34,9 +34,9 @@ class _AccountOverviewPageState extends State<AccountOverviewPage> {
   }
 
   Future<void> _loadData() async {
-    final openTrades = await _tradeRepository.getOpenTrades();
+    final openTrades = await _tradeService.getOpenTrades();
 
-    final closedTrades = await _tradeRepository.getClosedTrades();
+    final closedTrades = await _tradeService.getClosedTrades();
 
     final initialBalance = await _database.getInitialBalance();
 
