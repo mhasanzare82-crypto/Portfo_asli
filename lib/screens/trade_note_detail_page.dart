@@ -11,11 +11,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../libraries/notes/trade_notes.dart';
 import 'image_annotation_page.dart';
 
-import '../repositories/note_subject_repository.dart';
-import '../repositories/note_tag_repository.dart';
-import '../repositories/trade_note_repository.dart';
+
+
+
 
 class _InlineMediaTextController extends TextEditingController {
   List<String> imagePaths = [];
