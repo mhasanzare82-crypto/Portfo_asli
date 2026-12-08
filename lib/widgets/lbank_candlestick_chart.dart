@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../services/lbank_kline_service.dart';
+import '../libraries/market_data/lbank.dart';
 import '../models/lbank_chart_drawing.dart';
 import '../models/lbank_fibonacci_profile.dart';
 import '../services/lbank_chart_drawing_store.dart';
