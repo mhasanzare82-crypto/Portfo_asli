@@ -30,7 +30,7 @@ class AssetOpenTradesPage extends StatefulWidget {
 class _AssetOpenTradesPageState extends State<AssetOpenTradesPage> {
   final LBankService _lbankService = LBankService();
 
-  final TradeManagementService _tradeService = TradeManagementService();
+  final TradeManagementService _tradeService = TradeManagementService.instance;
 
   StreamSubscription<Ticker>? _tickerSubscription;
 
