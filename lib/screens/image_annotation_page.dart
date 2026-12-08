@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
+import '../libraries/media/image_tools.dart';
 
 class ImageAnnotationPage extends StatefulWidget {
   final String imagePath;
@@ -74,10 +74,12 @@ class _ImageAnnotationPageState extends State<ImageAnnotationPage> {
       if (byteData == null) throw StateError('تبدیل تصویر به PNG ناموفق بود.');
 
       final Uint8List bytes = byteData.buffer.asUint8List();
-      final dir = await getApplicationDocumentsDirectory();
-      final path =
-          '${dir.path}/annotated_${DateTime.now().microsecondsSinceEpoch}.png';
-      await File(path).writeAsBytes(bytes, flush: true);
+      final path = await ImageFileStorageService.saveImageBytes(
+        bytes,
+        directory: '',
+        prefix: 'annotated',
+        flush: true,
+      );
       if (mounted) Navigator.pop(context, path);
     } catch (e) {
       if (!mounted) return;
