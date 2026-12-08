@@ -2788,28 +2788,16 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       final updatedTrade = plan.closedTrade;
       final finalPnl = plan.finalPnl;
 
-      if (plan.isPartialClose) {
-        final remainingTrade = plan.remainingTrade!;
-        await _tradeRepository.createTrade(updatedTrade);
-        await TradePnlHistoryRepository.instance.splitForPartialClose(
-          sourceTradeId: _trade.tradeId,
-          closedTrade: updatedTrade,
-          closeRatio: plan.closeRatio,
-        );
-        await _tradeRepository.updateTrade(remainingTrade);
-        if (mounted) {
-          setState(() {
-            _trade = remainingTrade;
-          });
-        }
-      } else {
-        await _tradeRepository.updateTrade(updatedTrade);
-        final updated = await _tradeRepository.getTrade(_trade.tradeId);
-        if (updated != null && mounted) {
-          setState(() {
-            _trade = updated;
-          });
-        }
+      await TradeCloseService().close(
+        sourceTradeId: _trade.tradeId,
+        plan: plan,
+      );
+
+      final refreshedTrade = await _tradeRepository.getTrade(_trade.tradeId);
+      if (refreshedTrade != null && mounted) {
+        setState(() {
+          _trade = refreshedTrade;
+        });
       }
 
       widget.onChanged();
