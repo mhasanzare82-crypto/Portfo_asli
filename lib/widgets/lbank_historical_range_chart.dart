@@ -330,7 +330,7 @@ class _HistoricalRangePainter extends CustomPainter {
     var minPrice = candles.map((c) => lineMode ? c.close : c.low).reduce(math.min);
     var maxPrice = candles.map((c) => lineMode ? c.close : c.high).reduce(math.max);
     if (maxPrice <= minPrice) {
-      final extra = math.max(0.00000001, maxPrice.abs() * 0.002);
+      final extra = math.max(0.00000001, maxPrice.abs() * 0.002).toDouble();
       minPrice -= extra;
       maxPrice += extra;
     }
@@ -375,7 +375,7 @@ class _HistoricalRangePainter extends CustomPainter {
       );
     } else {
       final slot = plotWidth / candles.length;
-      final bodyWidth = math.max(1.0, math.min(7.0, slot * 0.62));
+      final bodyWidth = math.max(1.0, math.min(7.0, slot * 0.62)).toDouble();
       for (var i = 0; i < candles.length; i++) {
         final candle = candles[i];
         final color = candle.close >= candle.open ? _up : _down;
@@ -383,18 +383,18 @@ class _HistoricalRangePainter extends CustomPainter {
         canvas.drawLine(
           Offset(x, yFor(candle.high)),
           Offset(x, yFor(candle.low)),
-          Paint()..color = color..strokeWidth = math.max(1.0, bodyWidth * 0.22),
+          Paint()..color = color..strokeWidth = math.max(1.0, bodyWidth * 0.22).toDouble(), 
         );
         final openY = yFor(candle.open);
         final closeY = yFor(candle.close);
-        final bodyTop = math.min(openY, closeY);
-        final bodyBottom = math.max(openY, closeY);
+        final bodyTop = math.min(openY, closeY).toDouble();
+        final bodyBottom = math.max(openY, closeY).toDouble();
         canvas.drawRect(
           Rect.fromLTRB(
             x - bodyWidth / 2,
             bodyTop,
             x + bodyWidth / 2,
-            math.max(bodyTop + 1.2, bodyBottom),
+            math.max(bodyTop + 1.2, bodyBottom).toDouble(), 
           ),
           Paint()..color = color,
         );
@@ -431,7 +431,7 @@ class _HistoricalRangePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: math.max(1, maxWidth));
+    )..layout(maxWidth: math.max(1.0, maxWidth).toDouble());
     painter.paint(canvas, offset);
   }
 
