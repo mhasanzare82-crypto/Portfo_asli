@@ -143,7 +143,6 @@ class TradePnlTaskHandler extends TaskHandler {
       final prices = await LBankService.fetchPricesForSymbols(symbols);
       final recordedAt = DateTime.now().toUtc().toIso8601String();
       var savedCount = 0;
-      var checkedAlertCount = 0;
 
       for (final trade in trades) {
         final price = prices[trade.assetSymbol.trim().toUpperCase()];
@@ -165,7 +164,6 @@ class TradePnlTaskHandler extends TaskHandler {
           symbol: symbol,
           currentPrice: price,
         );
-        checkedAlertCount++;
       }
 
       await FlutterForegroundTask.updateService(
