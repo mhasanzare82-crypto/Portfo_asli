@@ -36,6 +36,18 @@ class TradeManagementService {
 
   Future<List<Trade>> getClosedTrades() => _repository.getClosedTrades();
 
+  Future<List<Trade>> getOpenTradesInRange({
+    required DateTime start,
+    required DateTime end,
+  }) =>
+      _repository.getOpenTradesInRange(start: start, end: end);
+
+  Future<List<Trade>> getClosedTradesInRange({
+    required DateTime start,
+    required DateTime end,
+  }) =>
+      _repository.getClosedTradesInRange(start: start, end: end);
+
   Future<List<Trade>> getTradesByAsset(String assetSymbol) =>
       _repository.getTradesByAsset(assetSymbol);
 
