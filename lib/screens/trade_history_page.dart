@@ -17,7 +17,7 @@ class TradeHistoryPage extends StatefulWidget {
 }
 
 class _TradeHistoryPageState extends State<TradeHistoryPage> {
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
 
   List<Trade> _trades = [];
   bool _loading = true;
@@ -29,7 +29,7 @@ class _TradeHistoryPageState extends State<TradeHistoryPage> {
   }
 
   Future<void> _loadTrades() async {
-    final trades = await _tradeRepository.getClosedTrades();
+    final trades = await _tradeService.getClosedTrades();
 
     if (!mounted) return;
 
