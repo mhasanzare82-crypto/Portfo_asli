@@ -17,7 +17,7 @@ class OpenTradesAssetsPage extends StatefulWidget {
 }
 
 class _OpenTradesAssetsPageState extends State<OpenTradesAssetsPage> {
-  final TradeManagementService _tradeService = TradeManagementService();
+  final TradeManagementService _tradeService = TradeManagementService.instance;
 
   List<Trade> _openTrades = [];
 
