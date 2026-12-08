@@ -2771,20 +2771,6 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     );
     if (selectedPercent == null || selectedPercent <= 0) return;
     closePercent = selectedPercent;
-    final closeRatio = closePercent / 100;
-    final isPartialClose = closePercent < 99.999;
-    final closedVolume = _trade.volumeAmount * closeRatio;
-    final closedMargin = _trade.marginAmount * closeRatio;
-    final closedTrade = _trade.copyWith(
-      tradeId: isPartialClose
-          ? '${_trade.tradeId}_partial_${DateTime.now().microsecondsSinceEpoch}'
-          : _trade.tradeId,
-      volumeAmount: closedVolume,
-      marginAmount: closedMargin,
-      tradeFee: _trade.tradeFee * closeRatio,
-      imagePaths: isPartialClose ? const <String>[] : _trade.imagePaths,
-    );
-
     setState(() {
       _saving = true;
     });
