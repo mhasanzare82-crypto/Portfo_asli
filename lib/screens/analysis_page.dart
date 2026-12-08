@@ -18,10 +18,10 @@ import 'package:archive/archive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:record/record.dart';
 
-import '../database/app_database.dart';
-import '../models/ticker.dart';
-import '../services/lbank_service.dart';
-import '../services/notification_service.dart';
+import '../libraries/storage/storage.dart';
+import '../libraries/market_data/market_data.dart';
+
+import '../libraries/alerts/price_alerts.dart';
 import '../utils/number_formatter.dart' as numbers;
 
 class AnalysisPage extends StatefulWidget {
