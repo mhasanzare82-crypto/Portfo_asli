@@ -46,7 +46,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService.instance;
 
   final AppDatabase _database = AppDatabase.instance;
 
@@ -305,7 +305,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               : 0,
           durationSeconds: now.difference(trade.entryTime).inSeconds,
         );
-        await _tradeRepository.updateTrade(closed);
+        await _tradeService.updateTrade(closed);
         try {
           await NotificationService.instance.showCustomNotification(
             title: 'لیکوییدیشن شبیه‌سازی‌شده',
