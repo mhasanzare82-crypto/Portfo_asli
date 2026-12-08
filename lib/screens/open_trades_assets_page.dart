@@ -302,8 +302,7 @@ class _OpenAssetTradesPageState extends State<OpenAssetTradesPage> {
             trade: trade,
             livePrice: widget.livePrice ?? 0,
             onChanged: () async {
-              final repository = TradeRepository();
-              final trades = await repository.getOpenTrades();
+              final trades = await _tradeService.getOpenTrades();
 
               if (!mounted) return;
 
