@@ -11,6 +11,28 @@ class PriceAlertService {
 
   final PriceAlertRepository _repository = PriceAlertRepository.instance;
 
+  /// Loads all configured alerts for the management UI.
+  Future<List<PriceAlert>> getAllAlerts() => _repository.getAllAlerts();
+
+  Future<List<PriceAlert>> getAlertsByGroupId(String groupId) =>
+      _repository.getAlertsByGroupId(groupId);
+
+  Future<void> insertAlert(PriceAlert alert) =>
+      _repository.insertAlert(alert);
+
+  Future<void> updateAlert(PriceAlert alert) =>
+      _repository.updateAlert(alert);
+
+  Future<void> setActive(String id, bool isActive) =>
+      _repository.setActive(id, isActive);
+
+  Future<void> resetAlert(String id) => _repository.resetAlert(id);
+
+  Future<void> deleteAlert(String id) => _repository.deleteAlert(id);
+
+  Future<void> deleteGroup(String groupId) =>
+      _repository.deleteGroup(groupId);
+
   final Map<String, double> _previousPrices = {};
 
   final Set<String> _checkingSymbols = {};
