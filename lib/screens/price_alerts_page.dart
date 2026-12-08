@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../libraries/alerts/price_alerts.dart';
+import '../libraries/background/background_services.dart';
 // Alert persistence is provided by the alerts library.
 // Notifications are provided by the alerts library.
 import 'color_settings_page.dart';
@@ -38,6 +39,11 @@ class _PriceAlertsPageState extends State<PriceAlertsPage> {
 
     try {
       final alerts = await _repository.getAllAlerts();
+      try {
+        await BackgroundServices.synchronize();
+      } catch (_) {
+        // Alert management remains available if background startup is blocked.
+      }
 
       if (!mounted) return;
 
