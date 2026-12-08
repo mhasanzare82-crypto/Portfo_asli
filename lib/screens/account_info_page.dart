@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../repositories/account_repository.dart';
+import '../libraries/accounts/accounts.dart';
 import '../utils/number_formatter.dart' as numbers;
 
 class AccountInfoPage extends StatefulWidget {
