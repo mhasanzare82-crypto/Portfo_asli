@@ -112,7 +112,7 @@ class TradeDetailsPage extends StatefulWidget {
 }
 
 class _TradeDetailsPageState extends State<TradeDetailsPage> {
-  final TradeRepository _tradeRepository = TradeRepository();
+  final TradeManagementService _tradeService = TradeManagementService();
   final ExperienceRepository _experienceRepository = ExperienceRepository();
   final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
@@ -925,8 +925,8 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       where: 'image_path = ?',
       whereArgs: [removedPath],
     );
-    await _tradeRepository.updateTrade(_trade.copyWith(imagePaths: paths));
-    final loaded = await _tradeRepository.getTrade(_trade.tradeId);
+    await _tradeService.updateTrade(_trade.copyWith(imagePaths: paths));
+    final loaded = await _tradeService.getTrade(_trade.tradeId);
     if (loaded != null && mounted) setState(() => _trade = loaded);
     widget.onChanged();
   }
@@ -961,10 +961,10 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                             await _saveTradeImageToAppGallery(saved);
                             final paths = List<String>.from(_trade.imagePaths);
                             if (index < paths.length) paths[index] = saved;
-                            await _tradeRepository.updateTrade(
+                            await _tradeService.updateTrade(
                                 _trade.copyWith(imagePaths: paths));
                             final loaded =
-                                await _tradeRepository.getTrade(_trade.tradeId);
+                                await _tradeService.getTrade(_trade.tradeId);
                             if (loaded != null && mounted)
                               setState(() => _trade = loaded);
                             if (ctx.mounted) Navigator.pop(ctx);
@@ -2181,8 +2181,8 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
           default:
             return;
         }
-        await _tradeRepository.updateTrade(updated);
-        final refreshed = await _tradeRepository.getTrade(_trade.tradeId);
+        await _tradeService.updateTrade(updated);
+        final refreshed = await _tradeService.getTrade(_trade.tradeId);
         if (refreshed != null && mounted) setState(() => _trade = refreshed);
         widget.onChanged();
       },
@@ -2788,12 +2788,12 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       final updatedTrade = plan.closedTrade;
       final finalPnl = plan.finalPnl;
 
-      await TradeCloseService().close(
+      await _tradeService.closeTrade(
         sourceTradeId: _trade.tradeId,
         plan: plan,
       );
 
-      final refreshedTrade = await _tradeRepository.getTrade(_trade.tradeId);
+      final refreshedTrade = await _tradeService.getTrade(_trade.tradeId);
       if (refreshedTrade != null && mounted) {
         setState(() {
           _trade = refreshedTrade;
@@ -2917,11 +2917,11 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       imagePaths: paths,
     );
 
-    await _tradeRepository.updateTrade(
+    await _tradeService.updateTrade(
       updated,
     );
 
-    final loaded = await _tradeRepository.getTrade(
+    final loaded = await _tradeService.getTrade(
       _trade.tradeId,
     );
 
@@ -2948,8 +2948,8 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     final paths = List<String>.from(_trade.imagePaths);
     paths[index] = permanentPath;
     final updated = _trade.copyWith(imagePaths: paths);
-    await _tradeRepository.updateTrade(updated);
-    final loaded = await _tradeRepository.getTrade(_trade.tradeId);
+    await _tradeService.updateTrade(updated);
+    final loaded = await _tradeService.getTrade(_trade.tradeId);
     if (loaded != null && mounted) setState(() => _trade = loaded);
     widget.onChanged();
   }
@@ -3322,13 +3322,13 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     });
 
     try {
-      await _tradeRepository.updateTrade(result.trade);
+      await _tradeService.updateTrade(result.trade);
       await _customFieldRepository.saveTradeValues(
           result.trade.tradeId, result.customValues);
       await _preTradeRepository.saveTradeValues(
           result.trade.tradeId, result.preTradeValues);
 
-      final updated = await _tradeRepository.getTrade(result.trade.tradeId);
+      final updated = await _tradeService.getTrade(result.trade.tradeId);
       final customValues =
           await _customFieldRepository.getTradeValues(result.trade.tradeId);
       final preTradeValues =
