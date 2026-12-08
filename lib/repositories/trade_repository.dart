@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../database/app_database.dart';
@@ -53,6 +55,68 @@ class TradeRepository {
         );
       },
     );
+  }
+
+  /// Atomically commits the closed trade portion and its LBank/P&L chart.
+  /// If any write fails, SQLite rolls back both the trade status and chart data.
+  Future<void> closeWithChartHistory({
+    required Trade closedTrade,
+    Trade? remainingTrade,
+    required String tradeSignature,
+    required String candleInterval,
+    required List<Map<String, Object?>> candles,
+    required List<Map<String, Object?>> pnlPoints,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      if (remainingTrade != null) {
+        await transaction.insert(
+          'trades',
+          closedTrade.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+        await _saveTradeImages(transaction, closedTrade);
+        final affectedRows = await transaction.update(
+          'trades',
+          remainingTrade.toMap(),
+          where: 'trade_id = ? AND trade_status = ?',
+          whereArgs: [remainingTrade.tradeId, TradeStatus.open.name],
+        );
+        if (affectedRows == 0) {
+          throw Exception('Open trade not found: ${remainingTrade.tradeId}');
+        }
+      } else {
+        final affectedRows = await transaction.update(
+          'trades',
+          closedTrade.toMap(),
+          where: 'trade_id = ? AND trade_status = ?',
+          whereArgs: [closedTrade.tradeId, TradeStatus.open.name],
+        );
+        if (affectedRows == 0) {
+          throw Exception('Open trade not found: ${closedTrade.tradeId}');
+        }
+        await transaction.delete(
+          'trade_images',
+          where: 'trade_id = ?',
+          whereArgs: [closedTrade.tradeId],
+        );
+        await _saveTradeImages(transaction, closedTrade);
+      }
+
+      await transaction.insert(
+        'trade_chart_history',
+        {
+          'trade_id': closedTrade.tradeId,
+          'asset_symbol': closedTrade.assetSymbol,
+          'trade_signature': tradeSignature,
+          'candle_interval': candleInterval,
+          'candles_json': jsonEncode(candles),
+          'pnl_points_json': jsonEncode(pnlPoints),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
   }
 
   // ============================================================

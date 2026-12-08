@@ -32,7 +32,7 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 20,
+      version: 21,
       onConfigure: (db) async {
         await db.execute(
           'PRAGMA foreign_keys = ON',
@@ -158,6 +158,25 @@ class AppDatabase {
 
         entry_time TEXT NOT NULL,
         exit_time TEXT
+      )
+    ''');
+
+    // ==========================================================
+    // TRADE CHART HISTORY
+    // ==========================================================
+
+    await db.execute('''
+      CREATE TABLE trade_chart_history (
+        trade_id TEXT PRIMARY KEY,
+        asset_symbol TEXT NOT NULL,
+        trade_signature TEXT NOT NULL DEFAULT '',
+        candle_interval TEXT NOT NULL,
+        candles_json TEXT NOT NULL DEFAULT '[]',
+        pnl_points_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (trade_id)
+          REFERENCES trades (trade_id)
+          ON DELETE CASCADE
       )
     ''');
 
@@ -993,6 +1012,30 @@ class AppDatabase {
       final names = columns.map((row) => row['name']?.toString()).whereType<String>().toSet();
       if (!names.contains('budget_cost')) {
         await db.execute('ALTER TABLE trades ADD COLUMN budget_cost REAL NOT NULL DEFAULT 0');
+      }
+    }
+
+    // VERSION 21: persisted LBank candles and trade P&L history.
+    if (oldVersion < 21) {
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS trade_chart_history (
+          trade_id TEXT PRIMARY KEY,
+          asset_symbol TEXT NOT NULL,
+          candle_interval TEXT NOT NULL,
+          candles_json TEXT NOT NULL DEFAULT '[]',
+          pnl_points_json TEXT NOT NULL DEFAULT '[]',
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (trade_id)
+            REFERENCES trades (trade_id)
+            ON DELETE CASCADE
+        )
+      ''');
+      final chartColumns =
+          await db.rawQuery('PRAGMA table_info(trade_chart_history)');
+      if (!chartColumns.any((column) => column['name'] == 'trade_signature')) {
+        await db.execute(
+          "ALTER TABLE trade_chart_history ADD COLUMN trade_signature TEXT NOT NULL DEFAULT ''",
+        );
       }
     }
 

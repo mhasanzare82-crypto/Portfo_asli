@@ -28,6 +28,8 @@ import '../repositories/custom_field_repository.dart';
 import '../repositories/experience_repository.dart';
 import '../repositories/pre_trade_repository.dart';
 import '../repositories/trade_repository.dart';
+import '../services/lbank_kline_service.dart';
+import '../widgets/trade_pnl_candlestick_chart.dart';
 import '../repositories/trade_note_repository.dart';
 import '../repositories/note_subject_repository.dart';
 import 'color_settings_page.dart';
@@ -2650,24 +2652,22 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     return const SizedBox.shrink();
   }
 
+  String _chartIntervalFor(Duration duration) {
+    final minutes = duration.inMinutes < 1 ? 1 : duration.inMinutes;
+    if (minutes <= 1000) return '1m';
+    if (minutes <= 5000) return '5m';
+    if (minutes <= 15000) return '15m';
+    if (minutes <= 60000) return '1h';
+    if (minutes <= 240000) return '4h';
+    return '1d';
+  }
+
   Future<void> _closeTrade() async {
-    if (_trade.tradeStatus == TradeStatus.closed) {
-      return;
-    }
+    if (_trade.tradeStatus == TradeStatus.closed || _saving) return;
 
-    final exitPrice = widget.livePrice;
-
-    if (exitPrice <= 0) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'قیمت فعلی معتبر نیست.',
-            ),
-          ),
-        );
-      }
-
+    final dialogExitPrice = _currentPrice;
+    if (dialogExitPrice <= 0) {
+      _message('قیمت فعلی معتبر نیست.');
       return;
     }
 
@@ -2678,40 +2678,44 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('بستن معامله به‌صورت کامل یا جزئی'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-                'قیمت خروج: ${numbers.formatNumber(exitPrice, decimals: _decimalPlaces, trimTrailingZeros: false)}'),
+            Text('قیمت فعلی تقریبی: ${numbers.formatNumber(dialogExitPrice, decimals: _decimalPlaces, trimTrailingZeros: false)}'),
             const SizedBox(height: 10),
-            Text(
-                'درصد حجم برای بستن: ${numbers.formatNumber(closePercent, decimals: _decimalPlaces, trimTrailingZeros: false)}٪'),
+            Text('درصد حجم برای بستن: ${numbers.formatNumber(closePercent, decimals: _decimalPlaces, trimTrailingZeros: false)}٪'),
             Slider(
               value: closePercent,
               min: 0,
               max: 100,
               divisions: 100,
-              label:
-                  '${numbers.formatNumber(closePercent, decimals: 0, trimTrailingZeros: false)}٪',
+              label: '${numbers.formatNumber(closePercent, decimals: 0, trimTrailingZeros: false)}٪',
               onChanged: (value) => setDialogState(() => closePercent = value),
             ),
-            Text(
-                'حجم بسته‌شونده: ${numbers.formatNumber((_trade.volumeAmount * closePercent / 100), decimals: _decimalPlaces, trimTrailingZeros: false)} USD'),
-            Text(
-                'مارجین مربوط: ${numbers.formatNumber((_trade.marginAmount * closePercent / 100), decimals: _decimalPlaces, trimTrailingZeros: false)} USD'),
+            Text('حجم بسته‌شونده: ${numbers.formatNumber((_trade.volumeAmount * closePercent / 100), decimals: _decimalPlaces, trimTrailingZeros: false)} USD'),
+            Text('مارجین مربوط: ${numbers.formatNumber((_trade.marginAmount * closePercent / 100), decimals: _decimalPlaces, trimTrailingZeros: false)} USD'),
             const SizedBox(height: 4),
-            const Text(
-                'بخش بسته‌شده به‌عنوان معاملهٔ بسته‌شدهٔ جداگانه در ژورنال ثبت می‌شود.'),
+            const Text('بخش بسته‌شده به‌عنوان معاملهٔ بسته‌شدهٔ جداگانه در ژورنال ثبت می‌شود.'),
           ]),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('لغو')),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('لغو'),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, closePercent),
-                child: const Text('تأیید بستن')),
+              onPressed: () => Navigator.pop(dialogContext, closePercent),
+              child: const Text('تأیید بستن'),
+            ),
           ],
         ),
       ),
     );
     if (selectedPercent == null || selectedPercent <= 0) return;
+
+    // Use the latest available price at the user's close confirmation.
+    final exitPrice = _currentPrice;
+    if (exitPrice <= 0) {
+      _message('قیمت خروج در لحظه تأیید معتبر نیست؛ معامله باز باقی ماند.');
+      return;
+    }
+
     closePercent = selectedPercent;
     final closeRatio = closePercent / 100;
     final isPartialClose = closePercent < 99.999;
@@ -2727,47 +2731,29 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
       imagePaths: isPartialClose ? const <String>[] : _trade.imagePaths,
     );
 
-    setState(() {
-      _saving = true;
-    });
-
+    setState(() => _saving = true);
     try {
+      // Capture the exit moment before the network request so chart and trade
+      // use exactly the same end timestamp and exit price.
       final exitTime = DateTime.now();
+      final duration = exitTime.difference(_trade.entryTime);
+      final interval = _chartIntervalFor(duration);
 
-      final finalPnl = PnlCalculator.netPnl(
-        closedTrade,
-        exitPrice,
-      );
-
+      final finalPnl = PnlCalculator.netPnl(closedTrade, exitPrice);
       final finalRoiPercent = closedTrade.marginAmount > 0
           ? (finalPnl / closedTrade.marginAmount) * 100
           : 0.0;
-
-      final finalRoiDollar = finalPnl;
-
-      final finalRiskReward = _calculateLiveRiskReward(
-        exitPrice,
-      );
-
-      final currentDrawdownPercent = _calculateCurrentDrawdownPercent(
-        exitPrice,
-      );
-
+      final finalRiskReward = _calculateLiveRiskReward(exitPrice);
+      final currentDrawdownPercent = _calculateCurrentDrawdownPercent(exitPrice);
       final maxDrawdownPercent =
           currentDrawdownPercent > _trade.maxDrawdownPricePercent
               ? currentDrawdownPercent
               : _trade.maxDrawdownPricePercent;
-
-      final maxDrawdownDollar =
-          closedTrade.volumeAmount * maxDrawdownPercent / 100;
-
+      final maxDrawdownDollar = closedTrade.volumeAmount * maxDrawdownPercent / 100;
       final maxDrawdownMarginPercent = closedTrade.marginAmount > 0
           ? (maxDrawdownDollar / closedTrade.marginAmount) * 100
           : 0.0;
-
-      final durationSeconds = _calculateDurationSeconds(
-        exitTime,
-      );
+      final durationSeconds = _calculateDurationSeconds(exitTime);
 
       final updatedTrade = closedTrade.copyWith(
         tradeStatus: TradeStatus.closed,
@@ -2775,7 +2761,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
         exitTime: exitTime,
         finalPnl: finalPnl,
         finalRoiPercent: finalRoiPercent,
-        finalRoiDollar: finalRoiDollar,
+        finalRoiDollar: finalPnl,
         finalRiskReward: finalRiskReward,
         maxDrawdownPricePercent: maxDrawdownPercent,
         maxDrawdownDollar: maxDrawdownDollar,
@@ -2783,8 +2769,106 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
         durationSeconds: durationSeconds,
       );
 
+      // Fetch historical candles only as part of the close operation.
+      // A missing/invalid response aborts closing; the open trade is retained.
+      final historyService = LBankKlineService();
+      final candleByTime = <int, LBankKline>{};
+      final intervalMs = switch (interval) {
+        '1m' => 60000,
+        '5m' => 300000,
+        '15m' => 900000,
+        '1h' => 3600000,
+        '4h' => 14400000,
+        '1d' => 86400000,
+        _ => throw FormatException('تایم‌فریم نامعتبر LBank: $interval'),
+      };
+      try {
+        var chunkStart = _trade.entryTime.toUtc();
+        final endUtc = exitTime.toUtc();
+        while (!chunkStart.isAfter(endUtc)) {
+          // 999 intervals plus both boundary timestamps fit within the
+          // exchange's 1000-candle maximum per request.
+          var chunkEnd = chunkStart.add(
+            Duration(milliseconds: intervalMs * 999),
+          );
+          if (chunkEnd.isAfter(endUtc)) chunkEnd = endUtc;
+          final fetched = await historyService.fetchHistory(
+            symbol: _trade.assetSymbol,
+            interval: interval,
+            startTime: chunkStart,
+            endTime: chunkEnd,
+            limit: 1000,
+          );
+          for (final candle in fetched) {
+            final time = candle.time.millisecondsSinceEpoch;
+            if (time >= _trade.entryTime.millisecondsSinceEpoch &&
+                time <= exitTime.millisecondsSinceEpoch &&
+                candle.close > 0) {
+              candleByTime[time] = candle;
+            }
+          }
+          if (chunkEnd.isAtSameMomentAs(endUtc)) break;
+          final nextStart = chunkEnd.add(const Duration(milliseconds: 1));
+          if (!nextStart.isAfter(chunkStart)) {
+            throw StateError('تقسیم بازه زمانی کندل‌های LBank متوقف شد.');
+          }
+          chunkStart = nextStart;
+        }
+      } finally {
+        await historyService.dispose();
+      }
+      if (candleByTime.isEmpty) {
+        throw Exception('کندل تاریخی معتبری از LBank دریافت نشد؛ معامله بسته نشد.');
+      }
+      final orderedCandles = candleByTime.values.toList()
+        ..sort((a, b) => a.time.compareTo(b.time));
+
+      final pnlByTime = <int, Map<String, Object?>>{};
+      for (final candle in orderedCandles) {
+        final time = candle.time.millisecondsSinceEpoch;
+        pnlByTime[time] = {
+          'time': time,
+          'price': candle.close,
+          'pnl': PnlCalculator.netPnl(closedTrade, candle.close),
+        };
+      }
+      final entryPrice = closedTrade.entryPrice;
+      if (entryPrice != null && entryPrice > 0) {
+        final time = closedTrade.entryTime.millisecondsSinceEpoch;
+        pnlByTime[time] = {
+          'time': time,
+          'price': entryPrice,
+          'pnl': PnlCalculator.netPnl(closedTrade, entryPrice),
+        };
+      }
+      pnlByTime[exitTime.millisecondsSinceEpoch] = {
+        'time': exitTime.millisecondsSinceEpoch,
+        'price': exitPrice,
+        'pnl': finalPnl,
+      };
+      final pnlPoints = pnlByTime.values.toList()
+        ..sort((a, b) => (a['time'] as int).compareTo(b['time'] as int));
+
+      final tradeSignature = [
+        updatedTrade.assetSymbol.trim().toUpperCase(),
+        updatedTrade.tradeDirection.name,
+        updatedTrade.entryPrice?.toString() ?? '',
+        updatedTrade.volumeAmount.toString(),
+        updatedTrade.feePerHundred.toString(),
+        updatedTrade.tradeFee.toString(),
+      ].join('|');
+      final candleRows = orderedCandles.map((candle) => <String, Object?>{
+        'time': candle.time.millisecondsSinceEpoch,
+        'open': candle.open,
+        'high': candle.high,
+        'low': candle.low,
+        'close': candle.close,
+        'volume': candle.volume,
+      }).toList(growable: false);
+
+      Trade? remainingTrade;
       if (isPartialClose) {
-        final remainingTrade = _trade.copyWith(
+        remainingTrade = _trade.copyWith(
           volumeAmount: (_trade.volumeAmount - closedVolume)
               .clamp(0.0, double.infinity)
               .toDouble(),
@@ -2793,23 +2877,26 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
               .toDouble(),
           tradeFee: _trade.tradeFee * (1 - closeRatio),
         );
-        await _tradeRepository.createTrade(updatedTrade);
-        await _tradeRepository.updateTrade(remainingTrade);
-        if (mounted)
-          setState(() {
-            _trade = remainingTrade;
-          });
+      }
+
+      // Trade row and chart history are committed in one SQLite transaction.
+      await _tradeRepository.closeWithChartHistory(
+        closedTrade: updatedTrade,
+        remainingTrade: remainingTrade,
+        tradeSignature: tradeSignature,
+        candleInterval: interval,
+        candles: candleRows,
+        pnlPoints: pnlPoints,
+      );
+
+      if (isPartialClose) {
+        if (mounted) setState(() => _trade = remainingTrade!);
       } else {
-        await _tradeRepository.updateTrade(updatedTrade);
         final updated = await _tradeRepository.getTrade(_trade.tradeId);
-        if (updated != null && mounted)
-          setState(() {
-            _trade = updated;
-          });
+        if (updated != null && mounted) setState(() => _trade = updated);
       }
 
       widget.onChanged();
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2822,19 +2909,11 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'خطا در بستن معامله: $error',
-            ),
-          ),
+          SnackBar(content: Text('خطا در دریافت کندل یا بستن معامله: $error')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-        });
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -3691,6 +3770,15 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
                       )
                     : CustomScrollView(
                         slivers: [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                              child: TradePnlCandlestickChart(
+                                key: ValueKey('trade-pnl-chart-${_trade.tradeId}'),
+                                trade: _trade,
+                              ),
+                            ),
+                          ),
                           SliverList(
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
