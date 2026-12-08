@@ -74,7 +74,7 @@ class LBankHistoricalKlineService {
       final windowEnd = math.min(
         endMs,
         cursor + intervalMs * (_maxCandlesPerRequest - 1),
-      );
+      ).toInt();
       final requestTimestampNs =
           (DateTime.now().microsecondsSinceEpoch * 1000).toString();
 
