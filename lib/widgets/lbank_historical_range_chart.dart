@@ -327,8 +327,12 @@ class _HistoricalRangePainter extends CustomPainter {
     final plotHeight = size.height - top - bottom;
     if (plotWidth <= 0 || plotHeight <= 0) return;
 
-    var minPrice = candles.map((c) => lineMode ? c.close : c.low).reduce(math.min);
-    var maxPrice = candles.map((c) => lineMode ? c.close : c.high).reduce(math.max);
+    double minPrice = candles
+        .map((c) => lineMode ? c.close : c.low)
+        .reduce((a, b) => a < b ? a : b);
+    double maxPrice = candles
+        .map((c) => lineMode ? c.close : c.high)
+        .reduce((a, b) => a > b ? a : b);
     if (maxPrice <= minPrice) {
       final extra = math.max(0.00000001, maxPrice.abs() * 0.002).toDouble();
       minPrice -= extra;
