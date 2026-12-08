@@ -495,6 +495,8 @@ class _GalleryImageViewer extends StatefulWidget {
 }
 
 class _GalleryImageViewerState extends State<_GalleryImageViewer> {
+  final CustomImageGalleryRepository _galleryRepository =
+      const CustomImageGalleryRepository();
   final GlobalKey _paintBoundaryKey = GlobalKey();
   late int _currentIndex;
   final List<Offset?> _points = [];
