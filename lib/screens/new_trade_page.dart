@@ -33,7 +33,7 @@ import '../repositories/trade_note_repository.dart';
 import '../repositories/note_subject_repository.dart';
 import '../repositories/note_tag_repository.dart';
 import 'new_trade_note_page.dart';
-import 'new_trade_page.dart' as notes_manager;
+import 'trade_notes_manager_page.dart' as notes_manager;
 import 'quick_websites_page.dart';
 import 'lbank_futures_chart_page.dart';
 import '../widgets/lbank_candlestick_chart.dart';
