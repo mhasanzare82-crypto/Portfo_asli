@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../notes_appearance_settings.dart';
+import '../libraries/settings/settings.dart';
 
 class NotesAppearanceSettingsPage extends StatefulWidget {
   const NotesAppearanceSettingsPage({super.key});
