@@ -5,7 +5,7 @@ import '../libraries/storage/storage.dart';
 import '../libraries/trades/trade_records.dart';
 
 import 'color_settings_page.dart';
-import '../utils/number_formatter.dart' as numbers;
+import '../libraries/core/formatting.dart' as numbers;
 
 class AccountOverviewPage extends StatefulWidget {
   const AccountOverviewPage({
