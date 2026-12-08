@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../libraries/market_data/market_data.dart';
 import '../libraries/trades/trade_records.dart';
-import '../widgets/trade_card.dart';
+import '../libraries/shared_ui/shared_ui.dart';
 import 'color_settings_page.dart';
 import 'trade_notes_page.dart' as new_trade;
 import 'trade_details_page.dart';
