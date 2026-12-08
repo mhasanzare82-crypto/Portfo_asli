@@ -13,7 +13,7 @@ class AccountInfoPage extends StatefulWidget {
 }
 
 class _AccountInfoPageState extends State<AccountInfoPage> {
-  final AccountRepository _accountRepository = AccountRepository();
+  final AccountService _accountService = AccountService.instance;
 
   final TextEditingController _initialBalanceController =
       TextEditingController();
@@ -66,7 +66,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
 
   Future<void> _loadAccountData() async {
     try {
-      final summary = await _accountRepository.getAccountSummary();
+      final summary = await _accountService.getAccountSummary();
 
       if (!mounted) {
         return;
@@ -175,7 +175,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     });
 
     try {
-      await _accountRepository.saveAccountSettings(
+      await _accountService.saveAccountSettings(
         initialBalance: initialBalance,
         dailyTargetAmount: 0,
         weeklyTargetAmount: 0,
