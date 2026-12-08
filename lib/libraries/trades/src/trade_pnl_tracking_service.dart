@@ -125,13 +125,12 @@ class TradePnlTaskHandler extends TaskHandler {
         whereArgs: const ['open'],
         orderBy: 'entry_time ASC',
       );
-      if (rows.isEmpty) {
+      final trades = rows.map((row) => Trade.fromMap(row)).toList();
+      final alerts = await PriceAlertRepository.instance.getActiveAlerts();
+      if (trades.isEmpty && alerts.isEmpty) {
         await FlutterForegroundTask.stopService();
         return;
       }
-
-      final trades = rows.map((row) => Trade.fromMap(row)).toList();
-      final alerts = await PriceAlertRepository.instance.getActiveAlerts();
       final symbols = <String>{
         ...trades.map((trade) => trade.assetSymbol.trim().toUpperCase()),
         ...alerts.map((alert) => alert.symbol.trim().toUpperCase()),
