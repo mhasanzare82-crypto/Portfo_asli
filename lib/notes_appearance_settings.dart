@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'libraries/settings/settings.dart';
+import 'libraries/settings/src/app_settings_repository.dart';
 
 class NotesFontSettings {
   final String appFontFamily;
