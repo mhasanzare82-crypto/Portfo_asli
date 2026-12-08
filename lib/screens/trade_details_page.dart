@@ -2818,7 +2818,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${finalPnl >= 0 ? (isPartialClose ? 'بستن جزئی انجام شد — سود: ' : 'معامله بسته شد — سود: ') : (isPartialClose ? 'بستن جزئی انجام شد — ضرر: ' : 'معامله بسته شد — ضرر: ')}${numbers.formatNumber(finalPnl.abs(), decimals: 2, trimTrailingZeros: false)}',
+              '${finalPnl >= 0 ? (plan.isPartialClose ? 'بستن جزئی انجام شد — سود: ' : 'معامله بسته شد — سود: ') : (plan.isPartialClose ? 'بستن جزئی انجام شد — ضرر: ' : 'معامله بسته شد — ضرر: ')}${numbers.formatNumber(finalPnl.abs(), decimals: 2, trimTrailingZeros: false)}',
             ),
           ),
         );
