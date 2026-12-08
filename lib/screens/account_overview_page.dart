@@ -275,11 +275,15 @@ class _AccountOverviewPageState extends State<AccountOverviewPage> {
       return;
     }
 
+    final accountSettings = await _accountService.getAccountSummary();
     await _accountService.saveAccountSettings(
       initialBalance: value,
-      dailyTargetAmount: 0,
-      weeklyTargetAmount: 0,
-      monthlyTargetAmount: 0,
+      dailyTargetAmount:
+          (accountSettings['daily_target_amount'] as num?)?.toDouble() ?? 0,
+      weeklyTargetAmount:
+          (accountSettings['weekly_target_amount'] as num?)?.toDouble() ?? 0,
+      monthlyTargetAmount:
+          (accountSettings['monthly_target_amount'] as num?)?.toDouble() ?? 0,
     );
     await _loadData();
   }
