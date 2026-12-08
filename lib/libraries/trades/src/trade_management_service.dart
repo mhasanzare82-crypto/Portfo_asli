@@ -9,6 +9,8 @@ import 'trade_repository.dart';
 /// close transactions, and tracking services themselves. Database details
 /// remain encapsulated by [TradeRepository].
 class TradeManagementService {
+  static final TradeManagementService instance = TradeManagementService();
+
   TradeManagementService({
     TradeRepository? repository,
     TradeCloseService? closeService,
