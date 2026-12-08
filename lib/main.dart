@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'libraries/market_data/lbank.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'libraries/background/background_services.dart';
+import 'libraries/background/background.dart';
 
 import 'screens/home_page.dart';
 import 'screens/theme_settings_page.dart';
