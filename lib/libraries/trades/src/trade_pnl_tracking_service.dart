@@ -131,12 +131,7 @@ class TradePnlTaskHandler extends TaskHandler {
       }
 
       final trades = rows.map((row) => Trade.fromMap(row)).toList();
-      final alertRows = await db.query(
-        'price_alerts',
-        where: 'is_active = ?',
-        whereArgs: const [1],
-      );
-      final alerts = alertRows.map(PriceAlert.fromMap).toList();
+      final alerts = await PriceAlertRepository.instance.getActiveAlerts();
       final symbols = <String>{
         ...trades.map((trade) => trade.assetSymbol.trim().toUpperCase()),
         ...alerts.map((alert) => alert.symbol.trim().toUpperCase()),
