@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/ticker.dart';
-import '../models/trade.dart';
-import '../calculators/pnl_calculator.dart';
-import '../utils/number_formatter.dart';
+import '../libraries/market_data/lbank.dart';
+import '../libraries/trades/trade_records.dart';
+import '../libraries/trade_tools/pnl.dart';
+import '../libraries/core/formatting.dart';
 import 'color_settings_page.dart';
-import '../services/lbank_service.dart';
+// LBank market data is provided by the market_data library.
 import 'asset_open_trades_page.dart';
 
 /// First tab: shows every asset that currently has open trades, along with
