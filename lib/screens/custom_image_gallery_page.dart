@@ -21,6 +21,8 @@ class CustomImageGalleryPage extends StatefulWidget {
 
 class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
   final ImagePicker _picker = ImagePicker();
+  final CustomImageGalleryRepository _galleryRepository =
+      const CustomImageGalleryRepository();
   List<Map<String, dynamic>> _topics = [];
   List<Map<String, dynamic>> _images = [];
   Map<int, int> _topicImageCounts = {};
@@ -35,18 +37,8 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
   }
 
   Future<void> _loadTopics() async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query('custom_gallery_topics',
-        orderBy: 'topic_name COLLATE NOCASE');
-    final countRows = await db.rawQuery('''
-      SELECT topic_id, COUNT(*) AS image_count
-      FROM custom_gallery_images
-      GROUP BY topic_id
-    ''');
-    final counts = <int, int>{};
-    for (final row in countRows) {
-      counts[row['topic_id'] as int] = row['image_count'] as int;
-    }
+    final rows = await _galleryRepository.getTopics();
+    final counts = await _galleryRepository.getTopicImageCounts();
     if (!mounted) return;
     setState(() {
       _topics = rows;
@@ -66,13 +58,7 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
       if (mounted) setState(() => _images = []);
       return;
     }
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'custom_gallery_images',
-      where: 'topic_id = ?',
-      whereArgs: [topicId],
-      orderBy: 'image_order ASC, image_id DESC',
-    );
+    final rows = await _galleryRepository.getImagesForTopic(topicId);
     if (mounted) setState(() => _images = rows);
   }
 
@@ -108,21 +94,12 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
     controller.dispose();
     if (name == null || name.isEmpty) return;
 
-    final db = await AppDatabase.instance.database;
-    final existing = await db.query(
-      'custom_gallery_topics',
-      where: 'topic_name = ? COLLATE NOCASE',
-      whereArgs: [name],
-      limit: 1,
-    );
-    if (existing.isNotEmpty) {
+    final exists = await _galleryRepository.topicNameExists(name);
+    if (exists) {
       _showMessage('مجموعه‌ای با این نام از قبل وجود دارد.');
       return;
     }
-    final id = await db.insert('custom_gallery_topics', {
-      'topic_name': name,
-      'created_at': DateTime.now().toIso8601String(),
-    });
+    final id = await _galleryRepository.createTopic(name);
     if (!mounted) return;
     setState(() => _selectedTopicId = id);
     await _loadTopics();
@@ -135,7 +112,6 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
       if (selected.isEmpty) return;
       setState(() => _busy = true);
 
-      final db = await AppDatabase.instance.database;
       final appDir = await getApplicationDocumentsDirectory();
       final galleryDir = Directory(p.join(
         appDir.path,
@@ -152,12 +128,10 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
             '${DateTime.now().microsecondsSinceEpoch}_${selected.indexOf(image)}$extension';
         final destination = p.join(galleryDir.path, fileName);
         await File(image.path).copy(destination);
-        await db.insert('custom_gallery_images', {
-          'topic_id': _selectedTopicId,
-          'image_path': destination,
-          'image_order': 0,
-          'created_at': DateTime.now().toIso8601String(),
-        });
+        await _galleryRepository.addImage(
+          topicId: _selectedTopicId!,
+          imagePath: destination,
+        );
       }
       await _loadTopics();
       _showMessage('${selected.length} عکس به گالری اضافه شد.');
@@ -185,9 +159,7 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
       ),
     );
     if (confirmed != true) return;
-    final db = await AppDatabase.instance.database;
-    await db.delete('custom_gallery_images',
-        where: 'image_id = ?', whereArgs: [image['image_id']]);
+    await _galleryRepository.deleteImage(image['image_id'] as int);
     final path = image['image_path']?.toString() ?? '';
     if (path.isNotEmpty) {
       final file = File(path);
@@ -218,17 +190,8 @@ class _CustomImageGalleryPageState extends State<CustomImageGalleryPage> {
     );
     if (confirmed != true) return;
 
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'custom_gallery_images',
-      columns: ['image_path'],
-      where: 'topic_id = ?',
-      whereArgs: [topicId],
-    );
-    await db.delete('custom_gallery_topics',
-        where: 'topic_id = ?', whereArgs: [topicId]);
-    for (final row in rows) {
-      final path = row['image_path']?.toString() ?? '';
+    final imagePaths = await _galleryRepository.deleteTopic(topicId);
+    for (final path in imagePaths) {
       if (path.isNotEmpty) {
         final file = File(path);
         if (await file.exists()) await file.delete();
@@ -583,13 +546,10 @@ class _GalleryImageViewerState extends State<_GalleryImageViewer> {
         prefix: 'edited',
       );
 
-      final db = await AppDatabase.instance.database;
-      await db.insert('custom_gallery_images', {
-        'topic_id': widget.topicId,
-        'image_path': outputPath,
-        'image_order': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
+      await _galleryRepository.addImage(
+        topicId: widget.topicId,
+        imagePath: outputPath,
+      );
 
       var savedToDeviceGallery = false;
       try {
