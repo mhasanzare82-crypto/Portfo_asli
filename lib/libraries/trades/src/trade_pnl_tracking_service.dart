@@ -88,8 +88,8 @@ class TradePnlTrackingService {
     await FlutterForegroundTask.startService(
       serviceId: 721,
       serviceTypes: const [ForegroundServiceTypes.specialUse],
-      notificationTitle: 'پایش معاملات فعال است',
-      notificationText: 'ثبت قیمت و سود و زیان هر یک دقیقه',
+      notificationTitle: 'پایش معاملات و هشدارها فعال است',
+      notificationText: 'بررسی قیمت معاملات و هشدارها هر یک دقیقه',
       notificationInitialRoute: '/',
       callback: tradePnlTrackingStartCallback,
     );
