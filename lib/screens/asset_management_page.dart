@@ -15,8 +15,8 @@ class AssetManagementPage extends StatefulWidget {
 }
 
 class _AssetManagementPageState extends State<AssetManagementPage> {
-  final AssetRepository _repository = AssetRepository();
-  final AccountRepository _accountRepository = AccountRepository();
+  final AssetService _assetService = AssetService.instance;
+  final AccountService _accountService = AccountService.instance;
 
   Map<String, dynamic> _accountSummary = {
     'initial_balance': 0.0,
@@ -39,8 +39,8 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     });
 
     try {
-      final assets = await _repository.getAllAssets();
-      final accountSummary = await _accountRepository.getAccountSummary();
+      final assets = await _assetService.getAllAssets();
+      final accountSummary = await _accountService.getAccountSummary();
 
       if (!mounted) return;
 
@@ -120,7 +120,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
               .trim()
               .replaceAll(',', '')) ??
           0;
-      await _accountRepository.saveAccountSettings(
+      await _accountService.saveAccountSettings(
         initialBalance: parse(initial),
         dailyTargetAmount: parse(daily),
         weeklyTargetAmount: parse(weekly),
@@ -258,7 +258,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
 
                     try {
                       if (isEditing) {
-                        await _repository.updateAsset(
+                        await _assetService.updateAsset(
                           asset.copyWith(
                             assetSymbol: symbol,
                             assetName: nameController.text.trim(),
@@ -266,7 +266,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
                           ),
                         );
                       } else {
-                        await _repository.createAsset(
+                        await _assetService.createAsset(
                           Asset(
                             assetSymbol: symbol,
                             assetName: nameController.text.trim(),
@@ -319,7 +319,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     Asset asset,
   ) async {
     try {
-      await _repository.setAssetEnabled(
+      await _assetService.setAssetEnabled(
         assetId: asset.assetId!,
         enabled: !asset.assetEnabled,
       );
@@ -373,7 +373,7 @@ class _AssetManagementPageState extends State<AssetManagementPage> {
     }
 
     try {
-      await _repository.deleteAsset(
+      await _assetService.deleteAsset(
         asset.assetId!,
       );
 
