@@ -25,7 +25,7 @@ import '../libraries/charts/trade_history.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/notes/trade_notes.dart';
 import '../libraries/accounts/accounts.dart';
-import '../libraries/trades/trade_records.dart';
+
 import '../libraries/core/formatting.dart' as numbers;
 // Custom fields are provided by the trade_notes library.
 // Experience persistence is provided by the accounts library.
