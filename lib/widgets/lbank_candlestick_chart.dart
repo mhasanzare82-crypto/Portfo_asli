@@ -7,6 +7,7 @@ import '../models/lbank_chart_drawing.dart';
 import '../models/lbank_fibonacci_profile.dart';
 import '../services/lbank_chart_drawing_store.dart';
 import '../services/lbank_fibonacci_profile_store.dart';
+import 'lbank_historical_range_chart.dart';
 
 class LBankCandlestickChart extends StatefulWidget {
   const LBankCandlestickChart({
@@ -347,8 +348,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                     )).toList(growable: false),
                   extension: extensionValues.map((value) =>
                     LBankFibonacciLevel(
-                      value: value,
-                      enabled: extensionEnabled.contains(value) ||
+                      value: value,                      enabled: extensionEnabled.contains(value) ||
                           !selected().extension.any((old) => old.value == value),
                     )).toList(growable: false),
                 );
@@ -697,8 +697,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
           .whereType<LBankChartPoint>(),
       point,
     ];
-    if (anchors.length != 3) return;
-    final profile = _fibProfiles.firstWhere(
+    if (anchors.length != 3) return;    final profile = _fibProfiles.firstWhere(
       (item) => item.slot == _selectedFibProfile,
       orElse: () => _fibProfiles.first,
     );
@@ -1047,8 +1046,7 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
             if (mounted) setState(() {});
           },
           onTapUp: (details) {
-            if (_activeTool == LBankDrawingType.text) {
-              _placeTextAt(details.localPosition, constraints.biggest);
+            if (_activeTool == LBankDrawingType.text) {              _placeTextAt(details.localPosition, constraints.biggest);
             } else if (_activeTool == LBankDrawingType.fibonacciChannel) {
               _handleFibonacciChannelTap(details.localPosition, constraints.biggest);
             } else if (_activeTool == LBankDrawingType.triangle) {
@@ -1148,6 +1146,8 @@ class _LBankCandlestickChartState extends State<LBankCandlestickChart> {
                 ),
               ],
             ),
+            LBankHistoricalRangeChart(symbol: _symbol),
+            const SizedBox(height: 4),
             SizedBox(
               height: 34,
               child: Row(
@@ -1397,7 +1397,6 @@ class _LBankCandlePainter extends CustomPainter {
   final List<double> fibExtensionLevels;
   final Color textColor;
   final Color gridColor;
-
   static const Color _up = Color(0xFF16A36A);
   static const Color _down = Color(0xFFE05260);
 
@@ -1747,8 +1746,7 @@ class _LBankCandlePainter extends CustomPainter {
     final percent = startPrice == 0 ? 0.0 : delta / startPrice * 100;
     final slot = plotWidth / (visible.length + 20);
     int candleIndex(Offset point) => ((point.dx - leftPad) / slot)
-        .floor()
-        .clamp(0, visible.length - 1)
+        .floor()        .clamp(0, visible.length - 1)
         .toInt();
     final startIndex = candleIndex(startPoint);
     final endIndex = candleIndex(endPoint);
@@ -2084,4 +2082,3 @@ class _LBankCandlePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LBankCandlePainter oldDelegate) => true;
 }
-
