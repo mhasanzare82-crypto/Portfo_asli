@@ -34,6 +34,8 @@ class _ReportsPageState extends State<ReportsPage> {
 
   List<Trade> _openTrades = [];
   List<Trade> _closedTrades = [];
+  TradePerformanceAnalytics _analytics =
+      TradePerformanceAnalytics(const <Trade>[]);
 
   double _initialBalance = 0;
 
@@ -62,6 +64,7 @@ class _ReportsPageState extends State<ReportsPage> {
     setState(() {
       _openTrades = openTrades;
       _closedTrades = closedTrades;
+      _analytics = TradePerformanceAnalytics(closedTrades);
       _initialBalance = initialBalance;
       _loading = false;
     });
@@ -174,9 +177,6 @@ class _ReportsPageState extends State<ReportsPage> {
             SnackBar(content: Text('خروجی گزارش ناموفق بود: $e')));
     }
   }
-
-  TradePerformanceAnalytics get _analytics =>
-      TradePerformanceAnalytics(_closedTrades);
 
   double _pnl(Trade trade) => _analytics.pnl(trade);
 
