@@ -1,6 +1,6 @@
 # Internal capability libraries
 
-The library layer is the reusable capability surface of Portfo_asli. This catalogue covers the current application areas discovered in the repository. It is an incremental migration: compatibility exports expose existing domain/data/UI components without relocating implementations or changing runtime behavior.
+The library layer is the reusable capability surface of Portfo_asli. This catalogue covers the current application areas discovered in the repository. It is an incremental migration: some capabilities are still compatibility exports, while extracted implementations are owned by their library's `src/` directory.
 
 ## Library catalogue
 
@@ -18,8 +18,8 @@ The library layer is the reusable capability surface of Portfo_asli. This catalo
 | `assets/assets.dart` | Asset management domain | Existing model and repository |
 | `notes/trade_notes.dart` | Notes, tags, subjects, custom fields | Existing models and repositories |
 | `pre_trade/pre_trade.dart` | Pre-trade preparation | Existing repository |
-| `alerts/price_alerts.dart` | Price alerts and notifications | Existing model, repository, service |
-| `media/image_tools.dart` | Future shared image processing/storage API | Screens remain in feature UI |
+| `alerts/price_alerts.dart` | Price-alert domain, evaluation, persistence, and notification delivery | Implementations now live under `alerts/src/`; legacy paths re-export the library API |
+| `media/image_tools.dart` | Image file storage and custom-gallery persistence | Shared storage service and gallery repository under `media/src/`; annotation/gallery screens remain in feature UI |
 | `export_import/export_import.dart` | Import, export, backup | Existing page and export service |
 | `analytics/analytics.dart` | Reusable analytics chart API | Existing chart components |
 | `settings/settings.dart` | Shared settings configuration | Existing settings model |
@@ -43,7 +43,10 @@ Application screens remain in `lib/screens/` and `lib/pages/` during the migrati
 
 - Phase 1: architecture documentation and initial compatibility entry points.
 - Phase 1 expansion: catalogue the current application capabilities.
-- Next: inspect actual import graphs and validate all exports, then extract one vertical slice at a time (starting with market data and charts).
+- Completed incrementally: move custom-gallery persistence and image-file storage into `media/src/`.
+- Completed incrementally: move price-alert evaluation, persistence, and notification delivery into `alerts/src/`; legacy import paths remain as compatibility exports.
+- Next: inspect alert price-feed call sites and define the lifecycle for background monitoring before enabling any persistent polling. The current manifest declares foreground-service permissions/plugin metadata, but the alert evaluation service is not yet wired to an app-wide periodic price source.
+- Then: add background monitoring with an explicit Android lifecycle/permission design, battery-impact review, and integration tests.
 - Later: migrate feature screens and remove temporary compatibility paths.
 
 ## Safety and acceptance
