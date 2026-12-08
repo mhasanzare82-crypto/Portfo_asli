@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:portfo_asli/libraries/risk/risk_margin.dart';
+import 'package:lbank_gold/libraries/risk/risk_margin.dart';
 
 void main() {
   group('RiskMarginCalculator', () {
