@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../calculators/pnl_calculator.dart';
-import '../models/trade.dart';
-import '../repositories/trade_repository.dart';
+import '../libraries/trade_tools/pnl.dart';
+import '../libraries/trades/trade_records.dart';
+
 import 'color_settings_page.dart';
 import 'trade_details_page.dart';
 import '../utils/number_formatter.dart' as numbers;
