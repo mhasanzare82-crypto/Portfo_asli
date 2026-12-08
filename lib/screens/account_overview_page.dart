@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../libraries/trade_tools/trade_tools.dart';
-import '../libraries/storage/storage.dart';
+import '../libraries/accounts/accounts.dart';
 import '../libraries/trades/trade_records.dart';
 
 import 'color_settings_page.dart';
@@ -19,7 +19,7 @@ class AccountOverviewPage extends StatefulWidget {
 class _AccountOverviewPageState extends State<AccountOverviewPage> {
   final TradeManagementService _tradeService = TradeManagementService();
 
-  final AppDatabase _database = AppDatabase.instance;
+  final AccountService _accountService = AccountService.instance;
 
   List<Trade> _openTrades = [];
   List<Trade> _closedTrades = [];
@@ -38,7 +38,7 @@ class _AccountOverviewPageState extends State<AccountOverviewPage> {
 
     final closedTrades = await _tradeService.getClosedTrades();
 
-    final initialBalance = await _database.getInitialBalance();
+    final initialBalance = (await _accountService.getAccountSummary())['initial_balance'] as double;
 
     if (!mounted) return;
 
@@ -275,7 +275,12 @@ class _AccountOverviewPageState extends State<AccountOverviewPage> {
       return;
     }
 
-    await _database.setInitialBalance(value);
+    await _accountService.saveAccountSettings(
+      initialBalance: value,
+      dailyTargetAmount: 0,
+      weeklyTargetAmount: 0,
+      monthlyTargetAmount: 0,
+    );
     await _loadData();
   }
 
