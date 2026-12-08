@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../repositories/note_tag_repository.dart';
+import '../libraries/notes/trade_notes.dart';
 
 class TradeNoteTagsPage extends StatefulWidget {
   const TradeNoteTagsPage({super.key});
