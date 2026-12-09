@@ -138,6 +138,11 @@ class TradeNoteService {
   Future<Map<String, dynamic>?> getNote(int noteId) => _repository.getNote(noteId);
   Future<List<Map<String, dynamic>>> getNotesByAsset(String assetSymbol) =>
       _repository.getNotesByAsset(assetSymbol);
+  Future<List<Map<String, dynamic>>> getNotesBySubject(String subject) =>
+      _repository.getNotesBySubject(subject);
+
+  Future<List<Map<String, dynamic>>> getNotesByTag(String tagName) =>
+      _repository.getNotesByTag(tagName);
   Future<List<Map<String, dynamic>>> getAllNotes() => _repository.getAllNotes();
   /// Normalizes user search text before handing query execution to storage.
   Future<List<Map<String, dynamic>>> searchNotes(String query) {
