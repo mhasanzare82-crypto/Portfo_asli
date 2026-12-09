@@ -55,8 +55,27 @@ class PreTradeService {
   Future<void> setEnabled(int itemId, bool enabled) =>
       _repository.setEnabled(itemId, enabled);
   Future<void> deleteItem(int itemId) => _repository.deleteItem(itemId);
-  Future<void> saveTradeValues(String tradeId, Map<int, String> values) =>
-      _repository.saveTradeValues(tradeId, values);
+  /// Applies answer semantics in the application layer:
+  /// blank values remove the saved answer; nonblank values are preserved
+  /// exactly as entered. Persistence remains one atomic database transaction.
+  Future<void> saveTradeValues(String tradeId, Map<int, String> values) async {
+    final valuesToSave = <int, String>{};
+    final itemIdsToDelete = <int>[];
+
+    for (final entry in values.entries) {
+      if (entry.value.trim().isEmpty) {
+        itemIdsToDelete.add(entry.key);
+      } else {
+        valuesToSave[entry.key] = entry.value;
+      }
+    }
+
+    await _repository.persistTradeValueRecords(
+      tradeId: tradeId,
+      valuesToSave: valuesToSave,
+      itemIdsToDelete: itemIdsToDelete,
+    );
+  }
   Future<Map<int, String>> getTradeValues(String tradeId) =>
       _repository.getTradeValues(tradeId);
   Future<void> deleteTradeValues(String tradeId) =>
