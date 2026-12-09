@@ -1,4 +1,5 @@
 import '../../../repositories/trade_note_repository.dart';
+import 'note_media_storage_service.dart';
 
 /// Application-facing operations for trade notes.
 ///
@@ -161,7 +162,7 @@ class TradeNoteService {
     String? mediaType,
     String? fileName,
     String? extension,
-  }) => _repository.copyMediaToNoteStorage(
+  }) => NoteMediaStorageService.instance.copyMediaToNoteStorage(
     noteId: noteId,
     sourcePath: sourcePath,
     mediaType: mediaType,
