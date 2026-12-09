@@ -76,6 +76,16 @@ class CustomImageGalleryRepository {
     );
   }
 
+  /// Removes gallery records that reference a trade image path.
+  Future<void> deleteImagesByPath(String imagePath) async {
+    final db = await AppDatabase.instance.database;
+    await db.delete(
+      'custom_gallery_images',
+      where: 'image_path = ?',
+      whereArgs: [imagePath],
+    );
+  }
+
   /// Deletes a topic and returns the image paths so the caller can remove
   /// the corresponding files from local storage.
   Future<List<String>> deleteTopic(int topicId) async {
