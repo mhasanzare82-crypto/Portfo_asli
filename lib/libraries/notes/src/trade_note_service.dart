@@ -24,19 +24,41 @@ class TradeNoteService {
     List<int>? subjectIds,
     List<int>? tagIds,
     List<int>? tags,
-  }) => _repository.createNote(
-    title: title,
-    content: content,
-    subject: subject,
-    noteType: noteType,
-    assetSymbol: assetSymbol,
-    tradeId: tradeId,
-    source: source,
-    sourceFileName: sourceFileName,
-    subjectIds: subjectIds,
-    tagIds: tagIds,
-    tags: tags,
-  );
+  }) async {
+    final trimmedSubject = subject?.trim();
+    final trimmedAsset = assetSymbol?.trim();
+    final normalizedType = noteType?.trim().isEmpty == true
+        ? 'عمومی'
+        : (noteType ?? 'عمومی');
+
+    final now = DateTime.now().toIso8601String();
+    final noteId = await _repository.insertNoteRecord({
+      'title': title.trim(),
+      'content': content,
+      'subject': trimmedSubject == null || trimmedSubject.isEmpty
+          ? null
+          : trimmedSubject,
+      'note_type': normalizedType,
+      'asset_symbol':
+          trimmedAsset == null || trimmedAsset.isEmpty ? null : trimmedAsset,
+      'trade_id': tradeId,
+      'source': source,
+      'source_file_name': sourceFileName,
+      'created_at': now,
+      'updated_at': now,
+    });
+
+    if (subjectIds != null && subjectIds.isNotEmpty) {
+      await _repository.setNoteSubjects(noteId, subjectIds);
+    }
+
+    final finalTagIds = <int>{...?tagIds, ...?tags}.toList();
+    if (finalTagIds.isNotEmpty) {
+      await _repository.setNoteTags(noteId, finalTagIds);
+    }
+
+    return noteId;
+  }
 
   Future<int> updateNote({
     required int noteId,
@@ -50,19 +72,43 @@ class TradeNoteService {
     String? sourceFileName,
     List<int>? subjectIds,
     List<int>? tagIds,
-  }) => _repository.updateNote(
-    noteId: noteId,
-    title: title,
-    content: content,
-    subject: subject,
-    noteType: noteType,
-    assetSymbol: assetSymbol,
-    tradeId: tradeId,
-    source: source,
-    sourceFileName: sourceFileName,
-    subjectIds: subjectIds,
-    tagIds: tagIds,
-  );
+  }) async {
+    final values = <String, Object?>{
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+
+    if (title != null) values['title'] = title.trim();
+    if (content != null) values['content'] = content;
+    if (subject != null) {
+      final value = subject.trim();
+      values['subject'] = value.isEmpty ? null : value;
+    }
+    if (noteType != null) {
+      final value = noteType.trim();
+      values['note_type'] = value.isEmpty ? 'عمومی' : value;
+    }
+    if (assetSymbol != null) {
+      final value = assetSymbol.trim();
+      values['asset_symbol'] = value.isEmpty ? null : value;
+    }
+    if (tradeId != null) values['trade_id'] = tradeId;
+    if (source != null) values['source'] = source;
+    if (sourceFileName != null) values['source_file_name'] = sourceFileName;
+
+    final result = await _repository.updateNoteRecord(
+      noteId: noteId,
+      values: values,
+    );
+
+    if (subjectIds != null) {
+      await _repository.setNoteSubjects(noteId, subjectIds);
+    }
+    if (tagIds != null) {
+      await _repository.setNoteTags(noteId, tagIds);
+    }
+
+    return result;
+  }
 
   Future<int> deleteNote(int noteId) => _repository.deleteNote(noteId);
   Future<Map<String, dynamic>?> getNote(int noteId) => _repository.getNote(noteId);
