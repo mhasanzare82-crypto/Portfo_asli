@@ -229,35 +229,59 @@ class CustomFieldRepository {
   // SAVE TRADE VALUES
   // =========================================================
 
+  /// Atomic persistence primitive. The service supplies replacement and
+  /// deletion sets after applying the custom-field value rules.
+  Future<void> persistTradeValueRecords({
+    required String tradeId,
+    required Map<int, String> valuesToSave,
+    required List<int> fieldIdsToDelete,
+  }) async {
+    final db = await _database.database;
+
+    await db.transaction((transaction) async {
+      for (final fieldId in fieldIdsToDelete) {
+        await transaction.delete(
+          'trade_custom_values',
+          where: 'trade_id = ? AND field_id = ?',
+          whereArgs: [tradeId, fieldId],
+        );
+      }
+
+      for (final entry in valuesToSave.entries) {
+        await transaction.insert(
+          'trade_custom_values',
+          {
+            'trade_id': tradeId,
+            'field_id': entry.key,
+            'value_text': entry.value,
+            'created_at': DateTime.now().toIso8601String(),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  /// Backward-compatible repository API.
   Future<void> saveTradeValues(
     String tradeId,
     Map<int, String> values,
   ) async {
-    final db = await _database.database;
+    final valuesToSave = <int, String>{};
+    final fieldIdsToDelete = <int>[];
 
-    await db.transaction(
-      (transaction) async {
-        for (final entry in values.entries) {
-          if (entry.value.trim().isEmpty) {
-            await transaction.delete(
-              'trade_custom_values',
-              where: 'trade_id = ? AND field_id = ?',
-              whereArgs: [tradeId, entry.key],
-            );
-            continue;
-          }
-          await transaction.insert(
-            'trade_custom_values',
-            {
-              'trade_id': tradeId,
-              'field_id': entry.key,
-              'value_text': entry.value,
-              'created_at': DateTime.now().toIso8601String(),
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-      },
+    for (final entry in values.entries) {
+      if (entry.value.trim().isEmpty) {
+        fieldIdsToDelete.add(entry.key);
+      } else {
+        valuesToSave[entry.key] = entry.value;
+      }
+    }
+
+    await persistTradeValueRecords(
+      tradeId: tradeId,
+      valuesToSave: valuesToSave,
+      fieldIdsToDelete: fieldIdsToDelete,
     );
   }
 
