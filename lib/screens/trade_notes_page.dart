@@ -60,8 +60,8 @@ class _NewTradePageState extends State<NewTradePage> {
   final _formKey = GlobalKey<FormState>();
 
   final TradeManagementService _tradeService = TradeManagementService();
-  final PreTradeRepository _preTradeRepository = PreTradeRepository();
-  final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
+  final PreTradeService _preTradeRepository = PreTradeService.instance;
+  final CustomFieldService _customFieldRepository = CustomFieldService.instance;
   final AssetRepository _assetRepository = AssetRepository();
 
   final PriceAlertRepository _priceAlertRepository =
@@ -73,10 +73,10 @@ class _NewTradePageState extends State<NewTradePage> {
       GlobalKey<LBankPositionsPanelState>();
 
   final ImagePicker _imagePicker = ImagePicker();
-  final TradeNoteRepository _tradeNoteRepository = TradeNoteRepository.instance;
-  final NoteSubjectRepository _noteSubjectRepository =
-      NoteSubjectRepository.instance;
-  final NoteTagRepository _noteTagRepository = NoteTagRepository.instance;
+  final TradeNoteService _tradeNoteRepository = TradeNoteService.instance;
+  final NoteSubjectService _noteSubjectRepository =
+      NoteSubjectService.instance;
+  final NoteTagService _noteTagRepository = NoteTagService.instance;
 
   List<Map<String, dynamic>> _tradeNotes = [];
   bool _tradeNotesLoading = false;
