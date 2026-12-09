@@ -123,9 +123,9 @@ class TradeNoteDetailPage extends StatefulWidget {
 }
 
 class _TradeNoteDetailPageState extends State<TradeNoteDetailPage> {
-  final repository = TradeNoteRepository.instance;
-  final subjectRepository = NoteSubjectRepository.instance;
-  final tagRepository = NoteTagRepository.instance;
+  final repository = TradeNoteService.instance;
+  final subjectRepository = NoteSubjectService.instance;
+  final tagRepository = NoteTagService.instance;
 
   final titleController = TextEditingController();
   final _InlineMediaTextController contentController =
@@ -896,7 +896,7 @@ class _SubjectMultiPicker extends StatefulWidget {
 }
 
 class _SubjectMultiPickerState extends State<_SubjectMultiPicker> {
-  final repository = NoteSubjectRepository.instance;
+  final repository = NoteSubjectService.instance;
   final searchController = TextEditingController();
 
   List<Map<String, Object?>> subjects = [];
@@ -998,7 +998,7 @@ class _TagMultiPicker extends StatefulWidget {
 }
 
 class _TagMultiPickerState extends State<_TagMultiPicker> {
-  final repository = NoteTagRepository.instance;
+  final repository = NoteTagService.instance;
   final searchController = TextEditingController();
 
   List<Map<String, Object?>> tags = [];
