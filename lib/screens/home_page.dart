@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../libraries/analytics/analytics.dart';
+import '../libraries/trade_tools/pnl.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/market_data/lbank.dart';
 import '../libraries/trades/trade_records.dart';
