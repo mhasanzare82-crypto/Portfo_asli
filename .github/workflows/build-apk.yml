@@ -63,6 +63,9 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Run Flutter tests
+        run: flutter test
+
       - name: Build release APK
         run: flutter build apk --release
 
