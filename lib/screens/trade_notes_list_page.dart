@@ -17,7 +17,7 @@ class TradeNotesListPage extends StatefulWidget {
 }
 
 class _TradeNotesListPageState extends State<TradeNotesListPage> {
-  final repository = TradeNoteRepository.instance;
+  final repository = TradeNoteService.instance;
   final searchController = TextEditingController();
 
   List<Map<String, Object?>> notes = [];
@@ -186,7 +186,7 @@ class _NoteTile extends StatefulWidget {
 }
 
 class _NoteTileState extends State<_NoteTile> {
-  final repository = TradeNoteRepository.instance;
+  final repository = TradeNoteService.instance;
   final player = AudioPlayer();
 
   List<Map<String, Object?>> subjects = [];
