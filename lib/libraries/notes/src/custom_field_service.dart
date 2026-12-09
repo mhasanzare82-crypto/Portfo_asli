@@ -37,8 +37,29 @@ class CustomFieldService {
 
   /// Legacy delete requests also archive; historical trade values are retained.
   Future<void> deleteField(int fieldId) => archiveField(fieldId);
-  Future<void> saveTradeValues(String tradeId, Map<int, String> values) =>
-      _repository.saveTradeValues(tradeId, values);
+  /// Blank input clears a saved value; nonblank input is retained verbatim.
+  /// The repository persists both sets atomically.
+  Future<void> saveTradeValues(
+    String tradeId,
+    Map<int, String> values,
+  ) async {
+    final valuesToSave = <int, String>{};
+    final fieldIdsToDelete = <int>[];
+
+    for (final entry in values.entries) {
+      if (entry.value.trim().isEmpty) {
+        fieldIdsToDelete.add(entry.key);
+      } else {
+        valuesToSave[entry.key] = entry.value;
+      }
+    }
+
+    await _repository.persistTradeValueRecords(
+      tradeId: tradeId,
+      valuesToSave: valuesToSave,
+      fieldIdsToDelete: fieldIdsToDelete,
+    );
+  }
   Future<Map<int, String>> getTradeValues(String tradeId) =>
       _repository.getTradeValues(tradeId);
   Future<void> deleteTradeValues(String tradeId) =>
