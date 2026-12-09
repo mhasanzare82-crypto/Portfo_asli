@@ -181,47 +181,56 @@ class TradeNoteRepository {
 
   // SEARCH NOTES: هر واژه می‌تواند در یکی از فیلدها پیدا شود.
 
-  Future<List<Map<String, dynamic>>> searchNotes(String query) async {
+  /// Low-level search query using already-normalized terms.
+  Future<List<Map<String, dynamic>>> searchNoteRecords(
+    List<String> words,
+  ) async {
+    if (words.isEmpty) return getAllNotes();
     final db = await _db;
+
+      final conditions = <String>[];
+      final args = <Object?>[];
+  
+      for (final word in words) {
+        final like = '%$word%';
+        conditions.add('''
+          (
+            n.title LIKE ? COLLATE NOCASE OR
+            n.content LIKE ? COLLATE NOCASE OR
+            n.subject LIKE ? COLLATE NOCASE OR
+            n.asset_symbol LIKE ? COLLATE NOCASE OR
+            s.subject_name LIKE ? COLLATE NOCASE OR
+            t.tag_name LIKE ? COLLATE NOCASE
+          )
+        ''');
+        args.addAll(List<Object?>.filled(6, like));
+      }
+  
+      return db.rawQuery(
+        '''
+        SELECT DISTINCT n.*
+        FROM trade_notes n
+        LEFT JOIN trade_note_subjects ns ON ns.note_id = n.id
+        LEFT JOIN note_subjects s ON s.subject_id = ns.subject_id
+        LEFT JOIN trade_note_tags nt ON nt.note_id = n.id
+        LEFT JOIN note_tags t ON t.tag_id = nt.tag_id
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY n.title COLLATE NOCASE ASC, n.id ASC
+        ''',
+        args,
+      );
+    }
+  
+  }
+
+  /// Backward-compatible API. New callers should normalize terms in service.
+  Future<List<Map<String, dynamic>>> searchNotes(String query) async {
     final words = query
         .trim()
-        .split(RegExp(r'\s+'))
+        .split(RegExp(r'\\s+'))
         .where((word) => word.isNotEmpty)
         .toList();
-
-    if (words.isEmpty) return getAllNotes();
-
-    final conditions = <String>[];
-    final args = <Object?>[];
-
-    for (final word in words) {
-      final like = '%$word%';
-      conditions.add('''
-        (
-          n.title LIKE ? COLLATE NOCASE OR
-          n.content LIKE ? COLLATE NOCASE OR
-          n.subject LIKE ? COLLATE NOCASE OR
-          n.asset_symbol LIKE ? COLLATE NOCASE OR
-          s.subject_name LIKE ? COLLATE NOCASE OR
-          t.tag_name LIKE ? COLLATE NOCASE
-        )
-      ''');
-      args.addAll(List<Object?>.filled(6, like));
-    }
-
-    return db.rawQuery(
-      '''
-      SELECT DISTINCT n.*
-      FROM trade_notes n
-      LEFT JOIN trade_note_subjects ns ON ns.note_id = n.id
-      LEFT JOIN note_subjects s ON s.subject_id = ns.subject_id
-      LEFT JOIN trade_note_tags nt ON nt.note_id = n.id
-      LEFT JOIN note_tags t ON t.tag_id = nt.tag_id
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY n.title COLLATE NOCASE ASC, n.id ASC
-      ''',
-      args,
-    );
+    return searchNoteRecords(words);
   }
 
   // NOTES BY SUBJECT
