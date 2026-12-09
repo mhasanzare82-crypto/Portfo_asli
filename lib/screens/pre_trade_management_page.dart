@@ -17,7 +17,7 @@ class PreTradeManagementPage extends StatefulWidget {
 }
 
 class _PreTradeManagementPageState extends State<PreTradeManagementPage> {
-  final PreTradeRepository _repository = PreTradeRepository();
+  final PreTradeService _repository = PreTradeService.instance;
 
   static const String _questions = 'questions';
 
