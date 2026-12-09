@@ -51,7 +51,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   final AppDatabase _database = AppDatabase.instance;
 
-  final AccountRepository _accountRepository = AccountRepository();
+  final AccountService _accountService = AccountService.instance;
 
   final Map<String, double> _livePrices = {};
   final Map<String, LBankService> _lbankServices = {};
@@ -426,7 +426,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     final closedTrades = await _tradeService.getClosedTrades();
 
-    final accountSummary = await _accountRepository.getAccountSummary();
+    final accountSummary = await _accountService.getAccountSummary();
 
     if (!mounted) {
       return;
@@ -796,7 +796,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     weeklyController.dispose();
     monthlyController.dispose();
 
-    await _accountRepository.saveAccountSettings(
+    await _accountService.saveAccountSettings(
       initialBalance: initial,
       dailyTargetAmount: daily,
       weeklyTargetAmount: weekly,
