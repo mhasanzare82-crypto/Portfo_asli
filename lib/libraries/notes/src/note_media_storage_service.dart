@@ -65,6 +65,26 @@ class NoteMediaStorageService {
     return targetPath;
   }
 
+  /// Deletes a single managed or legacy media file if it still exists.
+  /// Callers decide whether filesystem failures should be ignored.
+  Future<void> deleteMediaFile(String filePath) async {
+    final path = filePath.trim();
+    if (path.isEmpty) return;
+    final file = File(path);
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+
+  /// Removes the note-scoped media directory and all files below it.
+  Future<void> deleteNoteStorage(int noteId) async {
+    if (noteId <= 0) return;
+    final directory = await getNoteStorageDirectory(noteId);
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  }
+
   Future<Directory> getNoteStorageDirectory(int noteId) async {
     final appDirectory = await getApplicationDocumentsDirectory();
     return Directory(p.join(
