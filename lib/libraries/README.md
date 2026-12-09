@@ -45,6 +45,7 @@ Application screens remain in `lib/screens/` and `lib/pages/` during the migrati
 - Phase 1 expansion: catalogue the current application capabilities.
 - Completed incrementally: move custom-gallery persistence and image-file storage into `media/src/`.
 - Completed incrementally: move price-alert evaluation, persistence, and notification delivery into `alerts/src/`; legacy import paths remain as compatibility exports.
+- Completed incrementally: move asset symbol normalization, creation/update validation, protected GOLDUSDT handling, and trade-dependency deletion rules into `assets/src/`; `AssetRepository` exposes persistence primitives and retains legacy compatibility methods.
 - Completed incrementally: move live LBank futures price polling into `market_data/src/`; the previous `services/lbank_service.dart` path remains a backward-compatible export, and alert delivery is consumed through the alerts library entry point.
 - Next: inspect alert price-feed call sites and define the lifecycle for background monitoring before enabling any persistent polling. The current manifest declares foreground-service permissions/plugin metadata, but the alert evaluation service is not yet wired to an app-wide periodic price source.
 - Then: add background monitoring with an explicit Android lifecycle/permission design, battery-impact review, and integration tests.
