@@ -172,11 +172,6 @@ class TradeNoteService {
     String? fileName,
     int? mediaOrder,
   }) async {
-    if (noteId <= 0) throw Exception('شناسه یادداشت نامعتبر است.');
-    if (filePath.trim().isEmpty) {
-      throw Exception('مسیر فایل رسانه مشخص نیست.');
-    }
-
     final type = mediaType.trim().toLowerCase();
     if (type != 'image' && type != 'audio') {
       throw Exception('نوع رسانه باید image یا audio باشد.');
@@ -202,10 +197,6 @@ class TradeNoteService {
     required String filePath,
     String? fileName,
   }) async {
-    if (mediaId <= 0) throw Exception('شناسه رسانه نامعتبر است.');
-    if (filePath.trim().isEmpty) {
-      throw Exception('مسیر فایل رسانه مشخص نیست.');
-    }
     await _repository.updateMediaRecordPath(
       mediaId: mediaId,
       filePath: filePath,
