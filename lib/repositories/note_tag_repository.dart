@@ -11,6 +11,69 @@ class NoteTagRepository {
 
   final AppDatabase _database = AppDatabase.instance;
 
+  /// Persistence primitives used by NoteTagService after domain validation.
+  Future<Map<String, Object?>?> findTagByName(String name) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'note_tags',
+      where: 'LOWER(tag_name) = LOWER(?)',
+      whereArgs: [name],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<Map<String, Object?>?> findTagNameConflict(
+    String name, {
+    required int excludingTagId,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'note_tags',
+      where: 'LOWER(tag_name) = LOWER(?) AND tag_id != ?',
+      whereArgs: [name, excludingTagId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<int> insertTagRecord(String name) async {
+    final db = await _database.database;
+    return db.insert('note_tags', {
+      'tag_name': name,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> updateTagRecord({
+    required int tagId,
+    required String name,
+  }) async {
+    final db = await _database.database;
+    await db.update(
+      'note_tags',
+      {'tag_name': name},
+      where: 'tag_id = ?',
+      whereArgs: [tagId],
+    );
+  }
+
+  Future<void> deleteTagRecord(int tagId) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      await transaction.delete(
+        'trade_note_tags',
+        where: 'tag_id = ?',
+        whereArgs: [tagId],
+      );
+      await transaction.delete(
+        'note_tags',
+        where: 'tag_id = ?',
+        whereArgs: [tagId],
+      );
+    });
+  }
+
   Future<int> createTag(
     String name,
   ) async {
