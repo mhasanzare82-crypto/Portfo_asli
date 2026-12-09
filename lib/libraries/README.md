@@ -21,7 +21,7 @@ The library layer is the reusable capability surface of Portfo_asli. This catalo
 | `alerts/price_alerts.dart` | Price-alert domain, evaluation, persistence, and notification delivery | Implementations now live under `alerts/src/`; legacy paths re-export the library API |
 | `media/image_tools.dart` | Image file storage and custom-gallery persistence | Shared storage service and gallery repository under `media/src/`; annotation/gallery screens remain in feature UI |
 | `export_import/export_import.dart` | Import, export, backup | Existing page and export service |
-| `analytics/analytics.dart` | Reusable analytics chart API | Existing chart components |
+| `analytics/analytics.dart` | Reusable performance and portfolio analytics | Closed-trade performance and dashboard portfolio calculations under `analytics/src/` |
 | `settings/settings.dart` | Shared settings configuration | Existing settings model |
 | `storage/storage.dart` | Database access facade | Existing database service and database |
 

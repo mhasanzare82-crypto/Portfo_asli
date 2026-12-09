@@ -10,7 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:flutter/material.dart';
 
-import '../libraries/trade_tools/pnl.dart';
+import '../libraries/analytics/analytics.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/market_data/lbank.dart';
 import '../libraries/trades/trade_records.dart';
@@ -528,201 +528,71 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _formatPnlDate(DateTime date) =>
       '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
 
-  double get _openPnl => PnlCalculator.openTradesPnl(_openTrades, _livePrices);
+  TradePortfolioAnalytics get _portfolioAnalytics =>
+      TradePortfolioAnalytics(
+        openTrades: _openTrades,
+        closedTrades: _closedTrades,
+        livePrices: _livePrices,
+      );
 
-  double get _closedPnl => PnlCalculator.closedTradesPnl(_closedTrades);
+  TradePortfolioAnalytics get _rangePortfolioAnalytics =>
+      TradePortfolioAnalytics(
+        openTrades: _rangeOpenTrades,
+        closedTrades: _rangeClosedTrades,
+        livePrices: _livePrices,
+      );
 
-  double get _combinedPnl =>
-      PnlCalculator.totalTradesPnl(_openTrades, _closedTrades, _livePrices);
+  double get _openPnl => _portfolioAnalytics.openPnl;
 
-  double get _rangeOpenPnl =>
-      PnlCalculator.openTradesPnl(_rangeOpenTrades, _livePrices);
+  double get _closedPnl => _portfolioAnalytics.closedPnl;
 
-  double get _rangeClosedPnl =>
-      PnlCalculator.closedTradesPnl(_rangeClosedTrades);
+  double get _combinedPnl => _portfolioAnalytics.combinedPnl;
 
-  double get _rangeCombinedPnl => PnlCalculator.totalTradesPnl(
-      _rangeOpenTrades, _rangeClosedTrades, _livePrices);
+  double get _rangeOpenPnl => _rangePortfolioAnalytics.openPnl;
 
-  // =========================================================
-  // P&L
-  // =========================================================
+  double get _rangeClosedPnl => _rangePortfolioAnalytics.closedPnl;
 
-  double _tradeFinalPnl(
-    Trade trade,
-  ) {
-    if (trade.exitPrice == null) {
-      return 0;
-    }
-
-    return PnlCalculator.netPnl(
-      trade,
-      trade.exitPrice!,
-    );
-  }
-
-  double get _totalPnl {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) => sum + _tradeFinalPnl(trade),
-    );
-  }
-
-  double get _totalProfit {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) {
-        final pnl = _tradeFinalPnl(trade);
-
-        return sum + (pnl > 0 ? pnl : 0);
-      },
-    );
-  }
-
-  double get _totalLoss {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) {
-        final pnl = _tradeFinalPnl(trade);
-
-        return sum + (pnl < 0 ? pnl.abs() : 0);
-      },
-    );
-  }
-
-  double get _currentBalance {
-    return _initialBalance + _totalPnl;
-  }
-
-  double get _averageTradePnl {
-    if (_closedTrades.isEmpty) {
-      return 0;
-    }
-
-    return _totalPnl / _closedTrades.length;
-  }
-
-  double get _averageEntryPrice {
-    final trades = [
-      ..._openTrades,
-      ..._closedTrades,
-    ].where(
-      (trade) =>
-          trade.entryPrice != null &&
-          trade.entryPrice! > 0 &&
-          trade.volumeAmount > 0,
-    );
-
-    if (trades.isEmpty) {
-      return 0;
-    }
-
-    double totalPriceVolume = 0;
-    double totalVolume = 0;
-
-    for (final trade in trades) {
-      totalPriceVolume += trade.entryPrice! * trade.volumeAmount;
-
-      totalVolume += trade.volumeAmount;
-    }
-
-    if (totalVolume <= 0) {
-      return 0;
-    }
-
-    return totalPriceVolume / totalVolume;
-  }
-
-  double get _totalVolume {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) => sum + trade.volumeAmount,
-    );
-  }
-
-  double get _totalMargin {
-    return _closedTrades.fold(
-      0,
-      (sum, trade) => sum + trade.marginAmount,
-    );
-  }
-
-  double get _pnlVolumePercent {
-    if (_totalVolume <= 0) {
-      return 0;
-    }
-
-    return _totalPnl / _totalVolume * 100;
-  }
-
-  double get _pnlMarginPercent {
-    if (_totalMargin <= 0) {
-      return 0;
-    }
-
-    return _totalPnl / _totalMargin * 100;
-  }
-
-  double get _pnlInitialBalancePercent {
-    if (_initialBalance <= 0) {
-      return 0;
-    }
-
-    return _totalPnl / _initialBalance * 100;
-  }
-
-  double get _pnlCurrentBalancePercent {
-    if (_currentBalance <= 0) {
-      return 0;
-    }
-
-    return _totalPnl / _currentBalance * 100;
-  }
-
-  int get _winningTradeCount {
-    return _closedTrades
-        .where(
-          (trade) => _tradeFinalPnl(trade) > 0,
-        )
-        .length;
-  }
-
-  int get _losingTradeCount {
-    return _closedTrades
-        .where(
-          (trade) => _tradeFinalPnl(trade) < 0,
-        )
-        .length;
-  }
-
-  double get _totalRiskReward {
-    double totalRisk = 0;
-    double totalReward = 0;
-
-    for (final trade in [
-      ..._openTrades,
-      ..._closedTrades,
-    ]) {
-      final risk = PnlCalculator.riskDistance(trade);
-
-      final reward = PnlCalculator.rewardDistance(trade);
-
-      if (risk > 0) {
-        totalRisk += risk;
-        totalReward += reward;
-      }
-    }
-
-    if (totalRisk <= 0) {
-      return 0;
-    }
-
-    return totalReward / totalRisk;
-  }
+  double get _rangeCombinedPnl => _rangePortfolioAnalytics.combinedPnl;
 
   // =========================================================
-  // EDIT ACCOUNT
+  // P&L — calculations are owned by the analytics library
   // =========================================================
+
+  double _tradeFinalPnl(Trade trade) =>
+      _portfolioAnalytics.closedTradePnl(trade);
+
+  double get _totalPnl => _portfolioAnalytics.totalPnl;
+
+  double get _totalProfit => _portfolioAnalytics.totalProfit;
+
+  double get _totalLoss => _portfolioAnalytics.totalLoss;
+
+  double get _currentBalance =>
+      _initialBalance + _portfolioAnalytics.totalPnl;
+
+  double get _averageTradePnl => _portfolioAnalytics.averageTradePnl;
+
+  double get _averageEntryPrice => _portfolioAnalytics.averageEntryPrice;
+
+  double get _totalVolume => _portfolioAnalytics.totalVolume;
+
+  double get _totalMargin => _portfolioAnalytics.totalMargin;
+
+  double get _pnlVolumePercent => _portfolioAnalytics.pnlVolumePercent;
+
+  double get _pnlMarginPercent => _portfolioAnalytics.pnlMarginPercent;
+
+  double get _pnlInitialBalancePercent =>
+      _portfolioAnalytics.pnlInitialBalancePercent(_initialBalance);
+
+  double get _pnlCurrentBalancePercent =>
+      _portfolioAnalytics.pnlCurrentBalancePercent(_initialBalance);
+
+  int get _winningTradeCount => _portfolioAnalytics.winningTradeCount;
+
+  int get _losingTradeCount => _portfolioAnalytics.losingTradeCount;
+
+  double get _totalRiskReward => _portfolioAnalytics.totalRiskReward;
 
   Future<void> _editAccountSettings() async {
     final initialController = TextEditingController(
