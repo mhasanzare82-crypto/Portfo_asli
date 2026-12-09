@@ -115,14 +115,14 @@ class TradeDetailsPage extends StatefulWidget {
 class _TradeDetailsPageState extends State<TradeDetailsPage> {
   final TradeManagementService _tradeService = TradeManagementService.instance;
   final ExperienceRepository _experienceRepository = ExperienceRepository();
-  final CustomFieldRepository _customFieldRepository = CustomFieldRepository();
+  final CustomFieldService _customFieldRepository = CustomFieldService.instance;
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
   final AudioPlayer _audioPlayer = AudioPlayer();
-  final TradeNoteRepository _noteRepository = TradeNoteRepository.instance;
+  final TradeNoteService _noteRepository = TradeNoteService.instance;
   final CustomImageGalleryRepository _imageGalleryRepository =
       const CustomImageGalleryRepository();
-  final NoteSubjectRepository _subjectRepository =
-      NoteSubjectRepository.instance;
+  final NoteSubjectService _subjectRepository =
+      NoteSubjectService.instance;
   final TextEditingController _entryTitleController = TextEditingController();
   final TextEditingController _entryContentController = TextEditingController();
   String? _activeEntryType;
