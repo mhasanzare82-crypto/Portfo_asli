@@ -12,6 +12,82 @@ class NoteSubjectRepository {
 
   final AppDatabase _database = AppDatabase.instance;
 
+  /// Persistence primitives for NoteSubjectService.
+  Future<Map<String, Object?>?> findSubjectAtParent({
+    required String name,
+    int? parentId,
+    int? excludingSubjectId,
+  }) async {
+    final db = await _database.database;
+    final where = StringBuffer(
+      'LOWER(subject_name) = LOWER(?) AND '
+      '(parent_id = ? OR (parent_id IS NULL AND ? IS NULL))',
+    );
+    final args = <Object?>[name, parentId, parentId];
+    if (excludingSubjectId != null) {
+      where.write(' AND subject_id != ?');
+      args.add(excludingSubjectId);
+    }
+    final rows = await db.query(
+      'note_subjects',
+      where: where.toString(),
+      whereArgs: args,
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<int> insertSubjectRecord({
+    required String name,
+    int? parentId,
+  }) async {
+    final db = await _database.database;
+    final now = DateTime.now().toIso8601String();
+    return db.insert('note_subjects', {
+      'subject_name': name,
+      'parent_id': parentId,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> updateSubjectNameRecord({
+    required int subjectId,
+    required String name,
+  }) async {
+    final db = await _database.database;
+    await db.update(
+      'note_subjects',
+      {
+        'subject_name': name,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'subject_id = ?',
+      whereArgs: [subjectId],
+    );
+  }
+
+  Future<void> updateSubjectParentRecord({
+    required int subjectId,
+    int? parentId,
+  }) async {
+    final db = await _database.database;
+    await db.update(
+      'note_subjects',
+      {
+        'parent_id': parentId,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'subject_id = ?',
+      whereArgs: [subjectId],
+    );
+  }
+
+  Future<bool> isDescendantOf(
+    int candidateParentId,
+    int subjectId,
+  ) => _isDescendant(candidateParentId, subjectId);
+
   Future<int> createSubject({
     required String name,
     int? parentId,
