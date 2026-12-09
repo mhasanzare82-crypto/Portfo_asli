@@ -76,6 +76,38 @@ class CustomImageGalleryRepository {
     );
   }
 
+  /// Adds a trade image to the dedicated gallery topic without duplicates.
+  Future<void> saveTradeImage(String imagePath) async {
+    final db = await AppDatabase.instance.database;
+    const topicName = 'تصاویر معاملات';
+    final existingTopics = await db.query(
+      'custom_gallery_topics',
+      where: 'topic_name = ?',
+      whereArgs: [topicName],
+      limit: 1,
+    );
+    final topicId = existingTopics.isNotEmpty
+        ? (existingTopics.first['topic_id'] as num).toInt()
+        : await db.insert('custom_gallery_topics', {
+            'topic_name': topicName,
+            'created_at': DateTime.now().toIso8601String(),
+          });
+    final duplicates = await db.query(
+      'custom_gallery_images',
+      where: 'topic_id = ? AND image_path = ?',
+      whereArgs: [topicId, imagePath],
+      limit: 1,
+    );
+    if (duplicates.isEmpty) {
+      await db.insert('custom_gallery_images', {
+        'topic_id': topicId,
+        'image_path': imagePath,
+        'image_order': 0,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
+  }
+
   /// Removes gallery records that reference a trade image path.
   Future<void> deleteImagesByPath(String imagePath) async {
     final db = await AppDatabase.instance.database;
