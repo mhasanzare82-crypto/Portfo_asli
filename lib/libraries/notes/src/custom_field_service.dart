@@ -60,8 +60,22 @@ class CustomFieldService {
       fieldIdsToDelete: fieldIdsToDelete,
     );
   }
-  Future<Map<int, String>> getTradeValues(String tradeId) =>
-      _repository.getTradeValues(tradeId);
+  /// Maps persisted custom-field rows into the domain value map.
+  Future<Map<int, String>> getTradeValues(String tradeId) async {
+    final rows = await _repository.getTradeValueRecords(tradeId);
+    final values = <int, String>{};
+
+    for (final row in rows) {
+      final rawFieldId = row['field_id'];
+      if (rawFieldId is num) {
+        values[rawFieldId.toInt()] = row['value_text']?.toString() ?? '';
+      }
+    }
+
+    return values;
+  }
+
+  /// Deletes only values attached to the requested trade.
   Future<void> deleteTradeValues(String tradeId) =>
-      _repository.deleteTradeValues(tradeId);
+      _repository.deleteTradeValueRecords(tradeId);
 }
