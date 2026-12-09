@@ -21,7 +21,7 @@ class TradeNoteFilteredListPage extends StatefulWidget {
 }
 
 class _TradeNoteFilteredListPageState extends State<TradeNoteFilteredListPage> {
-  final TradeNoteRepository _repository = TradeNoteRepository.instance;
+  final TradeNoteService _repository = TradeNoteService.instance;
 
   List<Map<String, Object?>> _notes = [];
 
