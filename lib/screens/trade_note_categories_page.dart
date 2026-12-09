@@ -381,7 +381,7 @@ class _SubjectTreeNode extends StatefulWidget {
 }
 
 class _SubjectTreeNodeState extends State<_SubjectTreeNode> {
-  final repository = NoteSubjectRepository.instance;
+  final repository = NoteSubjectService.instance;
 
   List<Map<String, Object?>> children = [];
 
