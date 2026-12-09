@@ -24,14 +24,19 @@ class PreTradeService {
     bool isRequired = false,
     bool isEnabled = true,
     String folderName = '',
-  }) => _repository.createItem(
-    title: title,
-    category: category,
-    itemType: itemType,
-    isRequired: isRequired,
-    isEnabled: isEnabled,
-    folderName: folderName,
-  );
+  }) async {
+    final nextOrder = await _repository.getNextItemOrder(category);
+    return _repository.insertItemRecord(
+      title: title.trim(),
+      category: category,
+      itemType: itemType,
+      isRequired: isRequired,
+      isEnabled: isEnabled,
+      folderName: folderName.trim(),
+      itemOrder: nextOrder,
+    );
+  }
+
   Future<void> updateItem({
     required int itemId,
     required String title,
@@ -39,14 +44,14 @@ class PreTradeService {
     required String itemType,
     required bool isRequired,
     String folderName = '',
-  }) => _repository.updateItem(
-    itemId: itemId,
-    title: title,
-    category: category,
-    itemType: itemType,
-    isRequired: isRequired,
-    folderName: folderName,
-  );
+  }) => _repository.updateItemRecord(
+        itemId: itemId,
+        title: title.trim(),
+        category: category,
+        itemType: itemType,
+        isRequired: isRequired,
+        folderName: folderName.trim(),
+      );
   Future<void> setEnabled(int itemId, bool enabled) =>
       _repository.setEnabled(itemId, enabled);
   Future<void> deleteItem(int itemId) => _repository.deleteItem(itemId);
@@ -56,6 +61,49 @@ class PreTradeService {
       _repository.getTradeValues(tradeId);
   Future<void> deleteTradeValues(String tradeId) =>
       _repository.deleteTradeValues(tradeId);
-  Future<void> moveItemUp(int itemId) => _repository.moveItemUp(itemId);
-  Future<void> moveItemDown(int itemId) => _repository.moveItemDown(itemId);
+  Future<void> moveItemUp(int itemId) async {
+    final current = await _repository.getItem(itemId);
+    if (current == null) return;
+
+    final category = current['category']?.toString() ?? '';
+    final currentOrder = current['item_order'] as int? ?? 0;
+    final previous = await _repository.getAdjacentItem(
+      category: category,
+      itemOrder: currentOrder,
+      previous: true,
+    );
+    if (previous == null) return;
+
+    final previousId = previous['item_id'] as int;
+    final previousOrder = previous['item_order'] as int;
+    await _repository.swapItemOrderRecords(
+      firstItemId: itemId,
+      firstOrder: currentOrder,
+      secondItemId: previousId,
+      secondOrder: previousOrder,
+    );
+  }
+
+  Future<void> moveItemDown(int itemId) async {
+    final current = await _repository.getItem(itemId);
+    if (current == null) return;
+
+    final category = current['category']?.toString() ?? '';
+    final currentOrder = current['item_order'] as int? ?? 0;
+    final next = await _repository.getAdjacentItem(
+      category: category,
+      itemOrder: currentOrder,
+      previous: false,
+    );
+    if (next == null) return;
+
+    final nextId = next['item_id'] as int;
+    final nextOrder = next['item_order'] as int;
+    await _repository.swapItemOrderRecords(
+      firstItemId: itemId,
+      firstOrder: currentOrder,
+      secondItemId: nextId,
+      secondOrder: nextOrder,
+    );
+  }
 }
