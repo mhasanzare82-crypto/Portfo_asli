@@ -150,9 +150,9 @@ class NewTradeNotePage extends StatefulWidget {
 }
 
 class _NewTradeNotePageState extends State<NewTradeNotePage> {
-  final _repository = TradeNoteRepository.instance;
-  final _subjectRepository = NoteSubjectRepository.instance;
-  final _tagRepository = NoteTagRepository.instance;
+  final _repository = TradeNoteService.instance;
+  final _subjectRepository = NoteSubjectService.instance;
+  final _tagRepository = NoteTagService.instance;
 
   final _titleController = TextEditingController();
   final _InlineImageTextController _contentController =
@@ -1727,7 +1727,7 @@ class _SubjectPicker extends StatefulWidget {
 }
 
 class _SubjectPickerState extends State<_SubjectPicker> {
-  final repository = NoteSubjectRepository.instance;
+  final repository = NoteSubjectService.instance;
   final controller = TextEditingController();
 
   List<Map<String, Object?>> roots = [];
@@ -1940,7 +1940,7 @@ class _TagPicker extends StatefulWidget {
 }
 
 class _TagPickerState extends State<_TagPicker> {
-  final repository = NoteTagRepository.instance;
+  final repository = NoteTagService.instance;
   final controller = TextEditingController();
 
   List<Map<String, Object?>> tags = [];
