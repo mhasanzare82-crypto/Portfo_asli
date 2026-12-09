@@ -15,7 +15,7 @@ class CustomFieldsPage extends StatefulWidget {
 }
 
 class _CustomFieldsPageState extends State<CustomFieldsPage> {
-  final CustomFieldRepository _repository = CustomFieldRepository();
+  final CustomFieldService _repository = CustomFieldService.instance;
 
   List<CustomField> _fields = [];
 
