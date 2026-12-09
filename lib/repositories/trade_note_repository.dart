@@ -760,6 +760,84 @@ class TradeNoteRepository {
   }
   // MEDIA
 
+  /// Low-level persistence primitives consumed by TradeNoteService.
+  Future<int?> getNextMediaOrderRecord(int noteId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'trade_note_media',
+      columns: ['media_order'],
+      where: 'note_id = ?',
+      whereArgs: [noteId],
+      orderBy: 'media_order DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final rawOrder = rows.first['media_order'];
+    return rawOrder is num ? rawOrder.toInt() : 0;
+  }
+
+  Future<int> insertMediaRecord({
+    required int noteId,
+    required String mediaType,
+    required String filePath,
+    required String fileName,
+    required int mediaOrder,
+    required String createdAt,
+  }) async {
+    final db = await _db;
+    return db.insert('trade_note_media', {
+      'note_id': noteId,
+      'media_type': mediaType,
+      'file_path': filePath,
+      'file_name': fileName,
+      'media_order': mediaOrder,
+      'created_at': createdAt,
+    });
+  }
+
+  Future<Map<String, dynamic>?> getMediaRecord(int mediaId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'trade_note_media',
+      where: 'media_id = ?',
+      whereArgs: [mediaId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<int> updateMediaRecordPath({
+    required int mediaId,
+    required String filePath,
+    String? fileName,
+  }) async {
+    final db = await _db;
+    return db.update(
+      'trade_note_media',
+      {'file_path': filePath, if (fileName != null) 'file_name': fileName},
+      where: 'media_id = ?',
+      whereArgs: [mediaId],
+    );
+  }
+
+  Future<int> deleteMediaRecord(int mediaId) async {
+    final db = await _db;
+    return db.delete(
+      'trade_note_media',
+      where: 'media_id = ?',
+      whereArgs: [mediaId],
+    );
+  }
+
+  Future<int> deleteNoteRecord(int noteId) async {
+    final db = await _db;
+    return db.delete(
+      'trade_notes',
+      where: 'id = ?',
+      whereArgs: [noteId],
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getMediaForNote(int noteId) async {
     final db = await _db;
 
