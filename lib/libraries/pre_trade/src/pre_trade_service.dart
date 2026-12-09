@@ -76,10 +76,24 @@ class PreTradeService {
       itemIdsToDelete: itemIdsToDelete,
     );
   }
-  Future<Map<int, String>> getTradeValues(String tradeId) =>
-      _repository.getTradeValues(tradeId);
+  /// Converts persisted answer rows into the domain map consumed by screens.
+  Future<Map<int, String>> getTradeValues(String tradeId) async {
+    final rows = await _repository.getTradeValueRecords(tradeId);
+    final values = <int, String>{};
+
+    for (final row in rows) {
+      final rawItemId = row['item_id'];
+      if (rawItemId is num) {
+        values[rawItemId.toInt()] = row['value_text']?.toString() ?? '';
+      }
+    }
+
+    return values;
+  }
+
+  /// Removes the saved answers for a trade through the persistence adapter.
   Future<void> deleteTradeValues(String tradeId) =>
-      _repository.deleteTradeValues(tradeId);
+      _repository.deleteTradeValueRecords(tradeId);
   Future<void> moveItemUp(int itemId) async {
     final current = await _repository.getItem(itemId);
     if (current == null) return;
