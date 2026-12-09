@@ -15,12 +15,28 @@ class CustomFieldService {
   Future<List<CustomField>> getFieldsByCategory(String category) =>
       _repository.getFieldsByCategory(category);
   Future<List<String>> getCategories() => _repository.getCategories();
-  Future<int> createField(CustomField field) => _repository.createField(field);
-  Future<void> updateField(CustomField field) => _repository.updateField(field);
+  String _normalizeCategory(String value) {
+    final category = value.trim();
+    return category.isEmpty ? 'عمومی' : category;
+  }
+
+  Future<int> createField(CustomField field) => _repository.createField(
+        field.copyWith(category: _normalizeCategory(field.category)),
+      );
+
+  Future<void> updateField(CustomField field) => _repository.updateField(
+        field.copyWith(category: _normalizeCategory(field.category)),
+      );
+
   Future<void> setFieldEnabled(int fieldId, bool enabled) =>
       _repository.setFieldEnabled(fieldId, enabled);
-  Future<void> archiveField(int fieldId) => _repository.archiveField(fieldId);
-  Future<void> deleteField(int fieldId) => _repository.deleteField(fieldId);
+
+  /// Archive is intentionally non-destructive to preserve historical values.
+  Future<void> archiveField(int fieldId) =>
+      _repository.setFieldEnabled(fieldId, false);
+
+  /// Legacy delete requests also archive; historical trade values are retained.
+  Future<void> deleteField(int fieldId) => archiveField(fieldId);
   Future<void> saveTradeValues(String tradeId, Map<int, String> values) =>
       _repository.saveTradeValues(tradeId, values);
   Future<Map<int, String>> getTradeValues(String tradeId) =>
