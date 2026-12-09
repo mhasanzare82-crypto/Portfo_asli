@@ -16,8 +16,8 @@ The library layer is the reusable capability surface of Portfo_asli. This catalo
 | `trades/trade_records.dart` | Trade records, PnL history, tracking | Existing model, repositories, tracking service |
 | `accounts/accounts.dart` | Account and trading-experience domain | `AccountService` orchestrates account operations; `AccountRepository` remains the persistence adapter and compatibility API |
 | `assets/assets.dart` | Asset management domain | `AssetService` owns symbol normalization, validation, protected-asset and trade-dependency rules; `AssetRepository` provides persistence primitives and legacy compatibility methods |
-| `notes/trade_notes.dart` | Notes, tags, subjects, custom fields | Existing models and repositories |
-| `pre_trade/pre_trade.dart` | Pre-trade preparation | Existing repository |
+| `notes/trade_notes.dart` | Trade notes, tags, subjects, custom fields | `TradeNoteService`, `NoteTagService`, `NoteSubjectService`, and `CustomFieldService` are the screen-facing application APIs; repositories remain persistence/legacy adapters during the staged extraction |
+| `pre_trade/pre_trade.dart` | Pre-trade preparation and trade answers | `PreTradeService` is the screen-facing application API; `PreTradeRepository` remains the persistence/legacy adapter during the staged extraction |
 | `alerts/price_alerts.dart` | Price-alert domain, evaluation, persistence, and notification delivery | Implementations now live under `alerts/src/`; legacy paths re-export the library API |
 | `media/image_tools.dart` | Image file storage and custom-gallery persistence | Shared storage service and gallery repository under `media/src/`; annotation/gallery screens remain in feature UI |
 | `export_import/export_import.dart` | Import, export, backup | Existing page and export service |
@@ -45,7 +45,7 @@ Application screens remain in `lib/screens/` and `lib/pages/` during the migrati
 - Phase 1 expansion: catalogue the current application capabilities.
 - Completed incrementally: move custom-gallery persistence and image-file storage into `media/src/`.
 - Completed incrementally: move price-alert evaluation, persistence, and notification delivery into `alerts/src/`; legacy import paths remain as compatibility exports.
-- Completed incrementally: move asset symbol normalization, creation/update validation, protected GOLDUSDT handling, and trade-dependency deletion rules into `assets/src/`; `AssetRepository` exposes persistence primitives and retains legacy compatibility methods.
+- Completed incrementally: move asset symbol normalization, creation/update validation, protected GOLDUSDT handling, and trade-dependency deletion rules into `assets/src/`; `AssetRepository` exposes persistence primitives and retains legacy compatibility methods.\n- In progress: introduce screen-facing Notes and Pre-Trade services and migrate the relevant screens to those APIs. The existing repositories remain intact for compatibility; database query/persistence extraction and domain-rule ownership will be completed in follow-up substeps before these areas are marked complete.
 - Completed incrementally: move live LBank futures price polling into `market_data/src/`; the previous `services/lbank_service.dart` path remains a backward-compatible export, and alert delivery is consumed through the alerts library entry point.
 - Next: inspect alert price-feed call sites and define the lifecycle for background monitoring before enabling any persistent polling. The current manifest declares foreground-service permissions/plugin metadata, but the alert evaluation service is not yet wired to an app-wide periodic price source.
 - Then: add background monitoring with an explicit Android lifecycle/permission design, battery-impact review, and integration tests.
