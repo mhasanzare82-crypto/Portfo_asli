@@ -15,7 +15,7 @@ The library layer is the reusable capability surface of Portfo_asli. This catalo
 | `trade_tools/pnl.dart` | PnL calculations | Existing PnL calculator |
 | `trades/trade_records.dart` | Trade records, PnL history, tracking | Existing model, repositories, tracking service |
 | `accounts/accounts.dart` | Account and trading-experience domain | `AccountService` orchestrates account operations; `AccountRepository` remains the persistence adapter and compatibility API |
-| `assets/assets.dart` | Asset management domain | Existing model and repository |
+| `assets/assets.dart` | Asset management domain | `AssetService` owns symbol normalization, validation, protected-asset and trade-dependency rules; `AssetRepository` provides persistence primitives and legacy compatibility methods |
 | `notes/trade_notes.dart` | Notes, tags, subjects, custom fields | Existing models and repositories |
 | `pre_trade/pre_trade.dart` | Pre-trade preparation | Existing repository |
 | `alerts/price_alerts.dart` | Price-alert domain, evaluation, persistence, and notification delivery | Implementations now live under `alerts/src/`; legacy paths re-export the library API |
