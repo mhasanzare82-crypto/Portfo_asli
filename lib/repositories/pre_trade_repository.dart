@@ -72,6 +72,103 @@ class PreTradeRepository {
   // CREATE
   // =========================================================
 
+  /// Persistence primitives used by PreTradeService.
+  Future<int> getNextItemOrder(String category) async {
+    final db = await _database.database;
+    final result = await db.rawQuery(
+      'SELECT MAX(item_order) AS max_order FROM pre_trade_items WHERE category = ?',
+      [category],
+    );
+    final raw = result.first['max_order'];
+    return (raw is num ? raw.toInt() : -1) + 1;
+  }
+
+  Future<int> insertItemRecord({
+    required String title,
+    required String category,
+    required String itemType,
+    required bool isRequired,
+    required bool isEnabled,
+    required String folderName,
+    required int itemOrder,
+  }) async {
+    final db = await _database.database;
+    return db.insert('pre_trade_items', {
+      'item_title': title,
+      'category': category,
+      'folder_name': folderName,
+      'item_type': itemType,
+      'is_required': isRequired ? 1 : 0,
+      'is_enabled': isEnabled ? 1 : 0,
+      'item_order': itemOrder,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> updateItemRecord({
+    required int itemId,
+    required String title,
+    required String category,
+    required String itemType,
+    required bool isRequired,
+    required String folderName,
+  }) async {
+    final db = await _database.database;
+    await db.update(
+      'pre_trade_items',
+      {
+        'item_title': title,
+        'category': category,
+        'folder_name': folderName,
+        'item_type': itemType,
+        'is_required': isRequired ? 1 : 0,
+      },
+      where: 'item_id = ?',
+      whereArgs: [itemId],
+    );
+  }
+
+  Future<Map<String, dynamic>?> getAdjacentItem({
+    required String category,
+    required int itemOrder,
+    required bool previous,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'pre_trade_items',
+      where: previous
+          ? 'category = ? AND item_order < ?'
+          : 'category = ? AND item_order > ?',
+      whereArgs: [category, itemOrder],
+      orderBy: previous ? 'item_order DESC' : 'item_order ASC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> swapItemOrderRecords({
+    required int firstItemId,
+    required int firstOrder,
+    required int secondItemId,
+    required int secondOrder,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      await transaction.update(
+        'pre_trade_items',
+        {'item_order': secondOrder},
+        where: 'item_id = ?',
+        whereArgs: [firstItemId],
+      );
+      await transaction.update(
+        'pre_trade_items',
+        {'item_order': firstOrder},
+        where: 'item_id = ?',
+        whereArgs: [secondItemId],
+      );
+    });
+  }
+
   Future<int> createItem({
     required String title,
     required String category,
