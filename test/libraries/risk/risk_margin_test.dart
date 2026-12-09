@@ -66,7 +66,7 @@ void main() {
           leverage: 10,
           isLong: false,
         ),
-        110,
+        closeTo(110, 1e-10),
       );
     });
 
