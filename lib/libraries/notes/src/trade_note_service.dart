@@ -1,3 +1,5 @@
+import 'package:path/path.dart' as p;
+
 import '../../../repositories/trade_note_repository.dart';
 import 'note_media_storage_service.dart';
 
@@ -111,7 +113,28 @@ class TradeNoteService {
     return result;
   }
 
-  Future<int> deleteNote(int noteId) => _repository.deleteNote(noteId);
+  /// Removes note media from disk before deleting the note record.
+  /// Filesystem failures are intentionally non-fatal, matching legacy behavior.
+  Future<int> deleteNote(int noteId) async {
+    final media = await _repository.getMediaForNote(noteId);
+    for (final item in media) {
+      final path = item['file_path']?.toString();
+      if (path == null || path.isEmpty) continue;
+      try {
+        await NoteMediaStorageService.instance.deleteMediaFile(path);
+      } catch (_) {
+        // Preserve the previous best-effort cleanup behavior.
+      }
+    }
+
+    try {
+      await NoteMediaStorageService.instance.deleteNoteStorage(noteId);
+    } catch (_) {
+      // The note record must still be removable if stale files cannot be deleted.
+    }
+
+    return _repository.deleteNoteRecord(noteId);
+  }
   Future<Map<String, dynamic>?> getNote(int noteId) => _repository.getNote(noteId);
   Future<List<Map<String, dynamic>>> getAllNotes() => _repository.getAllNotes();
   /// Normalizes user search text before handing query execution to storage.
@@ -132,30 +155,99 @@ class TradeNoteService {
   Future<List<String>> getTagNamesForNote(int noteId) => _repository.getTagNamesForNote(noteId);
   Future<void> setNoteSubjects(int noteId, List<int> subjectIds) => _repository.setNoteSubjects(noteId, subjectIds);
   Future<void> setNoteTags(int noteId, List<int> tagIds) => _repository.setNoteTags(noteId, tagIds);
-  Future<List<Map<String, dynamic>>> getMediaForNote(int noteId) => _repository.getMediaForNote(noteId);
+  Future<List<Map<String, dynamic>>> getMediaForNote(int noteId) =>
+      _repository.getMediaForNote(noteId);
+
+  Future<List<Map<String, dynamic>>> getImagesForNote(int noteId) =>
+      _repository.getImagesForNote(noteId);
+
+  Future<List<Map<String, dynamic>>> getAudioForNote(int noteId) =>
+      _repository.getAudioForNote(noteId);
+
+  /// Validates media type and allocates its order before persistence.
   Future<int> addMedia({
     required int noteId,
     required String mediaType,
     required String filePath,
     String? fileName,
     int? mediaOrder,
-  }) => _repository.addMedia(
-    noteId: noteId,
-    mediaType: mediaType,
-    filePath: filePath,
-    fileName: fileName,
-    mediaOrder: mediaOrder,
-  );
+  }) async {
+    if (noteId <= 0) throw Exception('شناسه یادداشت نامعتبر است.');
+    if (filePath.trim().isEmpty) {
+      throw Exception('مسیر فایل رسانه مشخص نیست.');
+    }
+
+    final type = mediaType.trim().toLowerCase();
+    if (type != 'image' && type != 'audio') {
+      throw Exception('نوع رسانه باید image یا audio باشد.');
+    }
+
+    final lastOrder = mediaOrder == null
+        ? await _repository.getNextMediaOrderRecord(noteId)
+        : null;
+    final order = mediaOrder ?? (lastOrder == null ? 0 : lastOrder + 1);
+
+    return _repository.insertMediaRecord(
+      noteId: noteId,
+      mediaType: type,
+      filePath: filePath,
+      fileName: fileName ?? p.basename(filePath),
+      mediaOrder: order,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+  }
+
   Future<void> updateMediaPath({
     required int mediaId,
     required String filePath,
     String? fileName,
-  }) => _repository.updateMediaPath(
-    mediaId: mediaId,
-    filePath: filePath,
-    fileName: fileName,
-  );
-  Future<int> deleteMedia(int mediaId) => _repository.deleteMedia(mediaId);
+  }) async {
+    if (mediaId <= 0) throw Exception('شناسه رسانه نامعتبر است.');
+    if (filePath.trim().isEmpty) {
+      throw Exception('مسیر فایل رسانه مشخص نیست.');
+    }
+    await _repository.updateMediaRecordPath(
+      mediaId: mediaId,
+      filePath: filePath,
+      fileName: fileName,
+    );
+  }
+
+  /// Deletes the file, removes its database row, then compacts remaining order.
+  Future<int> deleteMedia(int mediaId) async {
+    final media = await _repository.getMediaRecord(mediaId);
+    if (media == null) return 0;
+
+    final path = media['file_path']?.toString();
+    if (path != null && path.isNotEmpty) {
+      try {
+        await NoteMediaStorageService.instance.deleteMediaFile(path);
+      } catch (_) {
+        // Keep the legacy best-effort file cleanup semantics.
+      }
+    }
+
+    final result = await _repository.deleteMediaRecord(mediaId);
+    final rawNoteId = media['note_id'];
+    if (rawNoteId is num) {
+      final noteId = rawNoteId.toInt();
+      final remaining = await _repository.getMediaForNote(noteId);
+      final ids = remaining
+          .map((row) => row['media_id'])
+          .whereType<num>()
+          .map((id) => id.toInt())
+          .toList();
+      await _repository.reorderMedia(noteId, ids);
+    }
+    return result;
+  }
+
+  Future<void> reorderMedia(int noteId, List<int> mediaIds) =>
+      _repository.reorderMedia(noteId, mediaIds);
+
+  Future<int> getMediaCount(int noteId) => _repository.getMediaCount(noteId);
+  Future<int> getImageCount(int noteId) => _repository.getImageCount(noteId);
+  Future<int> getAudioCount(int noteId) => _repository.getAudioCount(noteId);
   Future<String> copyMediaToNoteStorage({
     required int noteId,
     required String sourcePath,
