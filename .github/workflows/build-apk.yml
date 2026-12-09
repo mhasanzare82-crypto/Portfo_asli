@@ -15,6 +15,7 @@ on:
     paths:
       - '.github/workflows/build-apk.yml'
       - 'lib/**'
+      - 'test/**'
       - 'android/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
