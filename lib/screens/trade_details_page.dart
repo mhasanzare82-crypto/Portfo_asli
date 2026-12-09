@@ -25,6 +25,7 @@ import '../libraries/charts/trade_history.dart';
 import '../libraries/storage/storage.dart';
 import '../libraries/notes/trade_notes.dart';
 import '../libraries/accounts/accounts.dart';
+import '../libraries/media/image_tools.dart';
 
 import '../libraries/core/formatting.dart' as numbers;
 // Custom fields are provided by the trade_notes library.
@@ -118,6 +119,8 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
   final PreTradeRepository _preTradeRepository = PreTradeRepository();
   final AudioPlayer _audioPlayer = AudioPlayer();
   final TradeNoteRepository _noteRepository = TradeNoteRepository.instance;
+  final CustomImageGalleryRepository _imageGalleryRepository =
+      const CustomImageGalleryRepository();
   final NoteSubjectRepository _subjectRepository =
       NoteSubjectRepository.instance;
   final TextEditingController _entryTitleController = TextEditingController();
@@ -918,13 +921,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
   Future<void> _deleteTradeImage(int index) async {
     final removedPath = _trade.imagePaths[index];
     final paths = List<String>.from(_trade.imagePaths)..removeAt(index);
-    // Remove the in-app gallery reference as well, preventing stale gallery entries.
-    final db = await AppDatabase.instance.database;
-    await db.delete(
-      'custom_gallery_images',
-      where: 'image_path = ?',
-      whereArgs: [removedPath],
-    );
+    await _imageGalleryRepository.deleteImagesByPath(removedPath);
     await _tradeService.updateTrade(_trade.copyWith(imagePaths: paths));
     final loaded = await _tradeService.getTrade(_trade.tradeId);
     if (loaded != null && mounted) setState(() => _trade = loaded);
@@ -2859,34 +2856,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
   }
 
   Future<void> _saveTradeImageToAppGallery(String imagePath) async {
-    final db = await AppDatabase.instance.database;
-    const topicName = 'تصاویر معاملات';
-    final existingTopics = await db.query(
-      'custom_gallery_topics',
-      where: 'topic_name = ?',
-      whereArgs: [topicName],
-      limit: 1,
-    );
-    final topicId = existingTopics.isNotEmpty
-        ? (existingTopics.first['topic_id'] as num).toInt()
-        : await db.insert('custom_gallery_topics', {
-            'topic_name': topicName,
-            'created_at': DateTime.now().toIso8601String(),
-          });
-    final duplicates = await db.query(
-      'custom_gallery_images',
-      where: 'topic_id = ? AND image_path = ?',
-      whereArgs: [topicId, imagePath],
-      limit: 1,
-    );
-    if (duplicates.isEmpty) {
-      await db.insert('custom_gallery_images', {
-        'topic_id': topicId,
-        'image_path': imagePath,
-        'image_order': 0,
-        'created_at': DateTime.now().toIso8601String(),
-      });
-    }
+    await _imageGalleryRepository.saveTradeImage(imagePath);
   }
 
   Future<void> _addTradeImage() async {
