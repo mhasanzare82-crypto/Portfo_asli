@@ -3,4 +3,4 @@
 export 'src/ticker.dart';
 export 'src/lbank_futures_symbols_service.dart';
 export 'src/lbank_kline_service.dart';
-export '../../services/lbank_service.dart';
+export 'src/lbank_service.dart';
