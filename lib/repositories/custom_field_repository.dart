@@ -289,27 +289,29 @@ class CustomFieldRepository {
   // GET TRADE VALUES
   // =========================================================
 
-  Future<Map<int, String>> getTradeValues(
+  /// Returns persisted custom-field value rows without domain mapping.
+  Future<List<Map<String, Object?>>> getTradeValueRecords(
     String tradeId,
   ) async {
     final db = await _database.database;
-
-    final result = await db.query(
+    return db.query(
       'trade_custom_values',
+      columns: ['field_id', 'value_text'],
       where: 'trade_id = ?',
       whereArgs: [tradeId],
     );
+  }
 
+  /// Backward-compatible repository API.
+  Future<Map<int, String>> getTradeValues(String tradeId) async {
+    final rows = await getTradeValueRecords(tradeId);
     final values = <int, String>{};
-
-    for (final row in result) {
-      final fieldId = row['field_id'];
-
-      if (fieldId is int) {
-        values[fieldId] = row['value_text']?.toString() ?? '';
+    for (final row in rows) {
+      final rawFieldId = row['field_id'];
+      if (rawFieldId is num) {
+        values[rawFieldId.toInt()] = row['value_text']?.toString() ?? '';
       }
     }
-
     return values;
   }
 
@@ -317,15 +319,17 @@ class CustomFieldRepository {
   // DELETE TRADE VALUES
   // =========================================================
 
-  Future<void> deleteTradeValues(
-    String tradeId,
-  ) async {
+  /// Low-level deletion primitive for all custom values of a trade.
+  Future<void> deleteTradeValueRecords(String tradeId) async {
     final db = await _database.database;
-
     await db.delete(
       'trade_custom_values',
       where: 'trade_id = ?',
       whereArgs: [tradeId],
     );
   }
+
+  /// Backward-compatible repository API.
+  Future<void> deleteTradeValues(String tradeId) =>
+      deleteTradeValueRecords(tradeId);
 }
