@@ -12,7 +12,7 @@ class TradeNoteTagsPage extends StatefulWidget {
 }
 
 class _TradeNoteTagsPageState extends State<TradeNoteTagsPage> {
-  final repository = NoteTagRepository.instance;
+  final repository = NoteTagService.instance;
   final searchController = TextEditingController();
 
   List<Map<String, Object?>> tags = [];
