@@ -2774,7 +2774,7 @@ class _TradeDetailsPageState extends State<TradeDetailsPage> {
 
     try {
       final exitTime = DateTime.now();
-      final plan = TradeClosePlan.create(
+      final plan = _tradeService.createClosePlan(
         trade: _trade,
         exitPrice: exitPrice,
         exitTime: exitTime,

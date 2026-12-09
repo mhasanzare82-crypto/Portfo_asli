@@ -51,6 +51,28 @@ class TradeManagementService {
   Future<List<Trade>> getTradesByAsset(String assetSymbol) =>
       _repository.getTradesByAsset(assetSymbol);
 
+  /// Builds the existing close calculation plan through the trade library.
+  ///
+  /// The calculation remains in [TradeClosePlan]; this method makes the
+  /// management service the screen-facing entry point without changing rules.
+  TradeClosePlan createClosePlan({
+    required Trade trade,
+    required double exitPrice,
+    required DateTime exitTime,
+    required double closePercent,
+    required double finalRiskReward,
+    required double currentDrawdownPercent,
+  }) {
+    return TradeClosePlan.create(
+      trade: trade,
+      exitPrice: exitPrice,
+      exitTime: exitTime,
+      closePercent: closePercent,
+      finalRiskReward: finalRiskReward,
+      currentDrawdownPercent: currentDrawdownPercent,
+    );
+  }
+
   /// Applies a precomputed close plan through the atomic close transaction.
   Future<void> closeTrade({
     required String sourceTradeId,
