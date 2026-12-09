@@ -344,27 +344,29 @@ class PreTradeRepository {
   // GET TRADE ANSWERS
   // =========================================================
 
-  Future<Map<int, String>> getTradeValues(
+  /// Returns persisted answer rows without applying domain interpretation.
+  Future<List<Map<String, Object?>>> getTradeValueRecords(
     String tradeId,
   ) async {
     final db = await _database.database;
-
-    final result = await db.query(
+    return db.query(
       'trade_pre_trade_values',
+      columns: ['item_id', 'value_text'],
       where: 'trade_id = ?',
       whereArgs: [tradeId],
     );
+  }
 
+  /// Backward-compatible repository API.
+  Future<Map<int, String>> getTradeValues(String tradeId) async {
+    final rows = await getTradeValueRecords(tradeId);
     final values = <int, String>{};
-
-    for (final row in result) {
-      final itemId = row['item_id'];
-
-      if (itemId is int) {
-        values[itemId] = row['value_text']?.toString() ?? '';
+    for (final row in rows) {
+      final rawId = row['item_id'];
+      if (rawId is num) {
+        values[rawId.toInt()] = row['value_text']?.toString() ?? '';
       }
     }
-
     return values;
   }
 
@@ -372,17 +374,19 @@ class PreTradeRepository {
   // DELETE ALL ANSWERS OF A TRADE
   // =========================================================
 
-  Future<void> deleteTradeValues(
-    String tradeId,
-  ) async {
+  /// Low-level deletion primitive for all answers belonging to a trade.
+  Future<void> deleteTradeValueRecords(String tradeId) async {
     final db = await _database.database;
-
     await db.delete(
       'trade_pre_trade_values',
       where: 'trade_id = ?',
       whereArgs: [tradeId],
     );
   }
+
+  /// Backward-compatible repository API.
+  Future<void> deleteTradeValues(String tradeId) =>
+      deleteTradeValueRecords(tradeId);
 
   // =========================================================
   // MOVE ITEM UP
