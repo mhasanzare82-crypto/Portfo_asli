@@ -13,7 +13,7 @@ class TradeNoteCategoriesPage extends StatefulWidget {
 }
 
 class _TradeNoteCategoriesPageState extends State<TradeNoteCategoriesPage> {
-  final repository = NoteSubjectRepository.instance;
+  final repository = NoteSubjectService.instance;
   final searchController = TextEditingController();
 
   List<Map<String, Object?>> roots = [];
