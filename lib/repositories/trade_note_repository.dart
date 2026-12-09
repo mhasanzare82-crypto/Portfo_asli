@@ -15,6 +15,25 @@ class TradeNoteRepository {
 
   Future<Database> get _db async => _database.database;
 
+  /// Low-level note persistence operations for TradeNoteService.
+  Future<int> insertNoteRecord(Map<String, Object?> values) async {
+    final db = await _db;
+    return db.insert('trade_notes', values);
+  }
+
+  Future<int> updateNoteRecord({
+    required int noteId,
+    required Map<String, Object?> values,
+  }) async {
+    final db = await _db;
+    return db.update(
+      'trade_notes',
+      values,
+      where: 'id = ?',
+      whereArgs: [noteId],
+    );
+  }
+
   // CREATE NOTE
 
   Future<int> createNote({
