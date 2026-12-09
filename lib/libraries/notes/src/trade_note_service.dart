@@ -113,7 +113,15 @@ class TradeNoteService {
   Future<int> deleteNote(int noteId) => _repository.deleteNote(noteId);
   Future<Map<String, dynamic>?> getNote(int noteId) => _repository.getNote(noteId);
   Future<List<Map<String, dynamic>>> getAllNotes() => _repository.getAllNotes();
-  Future<List<Map<String, dynamic>>> searchNotes(String query) => _repository.searchNotes(query);
+  /// Normalizes user search text before handing query execution to storage.
+  Future<List<Map<String, dynamic>>> searchNotes(String query) {
+    final words = query
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    return _repository.searchNoteRecords(words);
+  }
   Future<List<Map<String, dynamic>>> searchNoteMatches(String query) => _repository.searchNoteMatches(query);
   Future<List<Map<String, dynamic>>> getSubjectsForNote(int noteId) => _repository.getSubjectsForNote(noteId);
   Future<List<int>> getSubjectIdsForNote(int noteId) => _repository.getSubjectIdsForNote(noteId);
