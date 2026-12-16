@@ -31,8 +31,10 @@ def request_json(path, payload):
     body = json.dumps(payload).encode()
     last_error = None
     for attempt in range(4):
+        request_headers = dict(HEADERS)
+        request_headers["ex-timestamp"] = str(time.time_ns())
         req = urllib.request.Request(
-            BASE + path, data=body, headers=HEADERS, method="POST"
+            BASE + path, data=body, headers=request_headers, method="POST"
         )
         try:
             with urllib.request.urlopen(req, timeout=35) as response:
