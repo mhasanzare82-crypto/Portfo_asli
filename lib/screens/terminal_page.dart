@@ -202,6 +202,14 @@ class _TerminalPageState extends State<TerminalPage> {
                       _loadPrice();
                     },
                   ),
+                  if (MarketDataRegistry.candleById(_priceSource) == null)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'این منبع فقط قیمت لحظه‌ای ارائه می‌کند؛ داده کندلی واقعی ندارد.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   if (_loadingPrice && _price == null)
                     const LinearProgressIndicator()
