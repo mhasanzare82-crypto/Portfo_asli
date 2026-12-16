@@ -1,0 +1,31 @@
+name: Export LBank Futures Inventory
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch all LBank linear futures instruments and tickers
+        run: python scripts/lbank_futures_inventory.py
+
+      - name: Upload inventory files
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-linear-futures-inventory
+          path: lbank-futures-export/
+          if-no-files-found: error
+          retention-days: 14
