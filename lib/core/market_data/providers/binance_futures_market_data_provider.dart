@@ -15,7 +15,7 @@ class BinanceFuturesPriceProvider implements MarketPriceProvider {
   @override
   Future<MarketPrice> fetchPrice(String symbol) async {
     final normalized = symbol.trim().toUpperCase();
-    final uri = Uri.https('fapi.binance.com', '/fapi/v1/ticker/price', {
+    final uri = Uri.https('fapi.binance.com', '/fapi/v1/ticker/24hr', {
       'symbol': normalized,
     });
     final response = await http.get(uri, headers: {
@@ -29,7 +29,7 @@ class BinanceFuturesPriceProvider implements MarketPriceProvider {
     if (decoded is! Map || decoded['symbol']?.toString() != normalized) {
       throw const FormatException('پاسخ قیمت Binance معتبر نیست.');
     }
-    final price = double.tryParse(decoded['price']?.toString() ?? '');
+    final price = double.tryParse(decoded['lastPrice']?.toString() ?? '');
     if (price == null || price <= 0) {
       throw const FormatException('قیمت معتبر از Binance دریافت نشد.');
     }
@@ -39,6 +39,8 @@ class BinanceFuturesPriceProvider implements MarketPriceProvider {
       source: id,
       marketType: 'usdt_perpetual',
       timestamp: DateTime.now().toUtc(),
+      changePercent: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
+      changePercent24h: double.tryParse(decoded['priceChangePercent']?.toString() ?? ''),
     );
   }
 }

@@ -11,6 +11,7 @@ on:
       - integration/trade-pnl-live-history
       - feature/trade-price-history-chart
       - feature/terminal-market-source-adapters
+      - feature/market-prices-chart-workspace
       - main
     paths:
       - '.github/workflows/build-apk.yml'
@@ -73,3 +74,5 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+# Market workspace verification: build the current branch head.
