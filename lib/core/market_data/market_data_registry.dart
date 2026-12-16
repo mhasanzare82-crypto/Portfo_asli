@@ -27,6 +27,8 @@ class MarketDataRegistry {
     BybitLinearCandleProvider(),
     OkxSwapCandleProvider(),
     BitgetUsdtCandleProvider(),
+    CoinbaseSpotCandleProvider(),
+    KrakenSpotCandleProvider(),
     BiQuoteCandleProvider(),
     DerivCandleProvider(),
     KucoinFuturesCandleProvider(),
