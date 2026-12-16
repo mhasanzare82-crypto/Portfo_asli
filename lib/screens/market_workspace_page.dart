@@ -187,6 +187,10 @@ class _MarketPricesTab extends StatefulWidget {
 class _MarketPricesTabState extends State<_MarketPricesTab> {
   final TextEditingController _symbolController =
       TextEditingController(text: 'BTCUSDT');
+  final TextEditingController _refreshIntervalController =
+      TextEditingController(text: '5');
+  bool _autoRefreshEnabled = true;
+  int _refreshIntervalSeconds = 5;
   final Set<String> _selectedSources = {'lbank_futures'};
   final Map<String, MarketPrice> _prices = {};
   final Map<String, String> _errors = {};
@@ -203,14 +207,40 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   void initState() {
     super.initState();
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh(silent: true));
+    _scheduleAutoRefresh();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     _symbolController.dispose();
+    _refreshIntervalController.dispose();
     super.dispose();
+  }
+
+  void _scheduleAutoRefresh() {
+    _timer?.cancel();
+    _timer = null;
+    if (!_autoRefreshEnabled) return;
+    _timer = Timer.periodic(
+      Duration(seconds: _refreshIntervalSeconds),
+      (_) => _refresh(silent: true),
+    );
+  }
+
+  void _setAutoRefresh(bool enabled) {
+    setState(() => _autoRefreshEnabled = enabled);
+    _scheduleAutoRefresh();
+  }
+
+  void _applyRefreshInterval(String raw) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null || parsed < 1 || parsed > 3600) {
+      _refreshIntervalController.text = _refreshIntervalSeconds.toString();
+      return;
+    }
+    setState(() => _refreshIntervalSeconds = parsed);
+    _scheduleAutoRefresh();
   }
 
   Future<void> _refresh({bool silent = false}) async {
@@ -285,18 +315,30 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
           comparison = a.price.compareTo(b.price);
           break;
         case 3:
+          comparison = (a.quoteVolume1hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume1hUsdt ?? double.negativeInfinity);
+          break;
+        case 4:
+          comparison = (a.quoteVolume4hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume4hUsdt ?? double.negativeInfinity);
+          break;
+        case 5:
+          comparison = (a.quoteVolume24hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume24hUsdt ?? double.negativeInfinity);
+          break;
+        case 6:
           comparison = (a.changePercent1h ?? double.negativeInfinity)
               .compareTo(b.changePercent1h ?? double.negativeInfinity);
           break;
-        case 4:
+        case 7:
           comparison = (a.changePercent4h ?? double.negativeInfinity)
               .compareTo(b.changePercent4h ?? double.negativeInfinity);
           break;
-        case 5:
+        case 8:
           comparison = (a.changePercent12h ?? double.negativeInfinity)
               .compareTo(b.changePercent12h ?? double.negativeInfinity);
           break;
-        case 6:
+        case 9:
           comparison = (a.changePercent24h ?? double.negativeInfinity)
               .compareTo(b.changePercent24h ?? double.negativeInfinity);
           break;
@@ -319,6 +361,11 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
         });
       },
     );
+  }
+
+  String _formatUsdt(double? value) {
+    if (value == null || !value.isFinite) return '—';
+    return value.toStringAsFixed(2);
   }
 
   DataCell _changeCell(double? value, ThemeData theme) {
@@ -392,11 +439,14 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                     controller: _symbolController,
                     textCapitalization: TextCapitalization.characters,
                     textInputAction: TextInputAction.search,
+                    style: const TextStyle(fontSize: 12),
                     decoration: const InputDecoration(
                       hintText: 'جست‌وجوی نماد؛ مانند BTCUSDT',
-                      prefixIcon: Icon(Icons.search),
+                      hintStyle: TextStyle(fontSize: 11),
+                      prefixIcon: Icon(Icons.search, size: 18),
                       border: OutlineInputBorder(),
                       isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8),
                     ),
                     onSubmitted: (_) => _refresh(),
                   ),
@@ -421,14 +471,43 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                   children: [
                     const Expanded(
                       child: Text('قیمت‌های بازار',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     ),
                     Text('${rows.length} نتیجه',
-                        style: theme.textTheme.bodySmall),
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 10)),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'به‌روزرسانی خودکار',
+                      child: Transform.scale(
+                        scale: 0.78,
+                        child: Switch(
+                          value: _autoRefreshEnabled,
+                          onChanged: _setAutoRefresh,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 48,
+                      child: TextField(
+                        controller: _refreshIntervalController,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 11),
+                        decoration: const InputDecoration(
+                          suffixText: 'ث',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+                          border: OutlineInputBorder(),
+                        ),
+                        onSubmitted: _applyRefreshInterval,
+                      ),
+                    ),
                     IconButton(
-                      tooltip: 'به‌روزرسانی',
+                      tooltip: 'به‌روزرسانی دستی',
+                      visualDensity: VisualDensity.compact,
                       onPressed: _loading ? null : _refresh,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(Icons.refresh, size: 19),
                     ),
                   ],
                 ),
@@ -453,20 +532,32 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                     child: DataTable(
                       sortColumnIndex: _sortColumn,
                       sortAscending: _ascending,
-                      columnSpacing: 18,
+                      columnSpacing: 12,
+                      horizontalMargin: 8,
+                      headingRowHeight: 32,
+                      dataRowMinHeight: 29,
+                      dataRowMaxHeight: 34,
+                      headingTextStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                      dataTextStyle: const TextStyle(fontSize: 10),
                       columns: [
                         _column('نام نماد', 0),
                         _column('صرافی', 1),
                         _column('قیمت', 2, numeric: true),
-                        _column('۱ ساعت', 3, numeric: true),
-                        _column('۴ ساعت', 4, numeric: true),
-                        _column('۱۲ ساعت', 5, numeric: true),
-                        _column('۲۴ ساعت', 6, numeric: true),
+                        _column('حجم ۱h (USDT)', 3, numeric: true),
+                        _column('حجم ۴h (USDT)', 4, numeric: true),
+                        _column('حجم ۲۴h (USDT)', 5, numeric: true),
+                        _column('تغییر ۱h', 6, numeric: true),
+                        _column('تغییر ۴h', 7, numeric: true),
+                        _column('تغییر ۱۲h', 8, numeric: true),
+                        _column('تغییر ۲۴h', 9, numeric: true),
                       ],
                       rows: rows.map((price) => DataRow(cells: [
                         DataCell(Text(price.symbol)),
                         DataCell(Text(_sourceName(price.source))),
                         DataCell(Text(price.price.toString())),
+                        DataCell(Text(_formatUsdt(price.quoteVolume1hUsdt))),
+                        DataCell(Text(_formatUsdt(price.quoteVolume4hUsdt))),
+                        DataCell(Text(_formatUsdt(price.quoteVolume24hUsdt))),
                         _changeCell(price.changePercent1h, theme),
                         _changeCell(price.changePercent4h, theme),
                         _changeCell(price.changePercent12h, theme),
@@ -476,7 +567,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                   ),
                 const SizedBox(height: 6),
                 Text(
-                  'درصدها فقط از داده واقعی هر منبع نمایش داده می‌شوند؛ بازه فاقد داده با خط تیره مشخص است.',
+                  'حجم‌ها ارزش معاملات برحسب USDT هستند؛ منبع فاقد داده معتبر با خط تیره نمایش داده می‌شود.',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
