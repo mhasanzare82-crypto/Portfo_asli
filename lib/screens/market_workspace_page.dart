@@ -44,7 +44,7 @@ class _LBankFuturesCategoriesTab extends StatefulWidget {
 }
 
 class _LBankFuturesCategoriesTabState
-    extends State<_LBankFuturesCategoriesTab> {
+    extends State<_LBankFuturesCategoriesTab> with SingleTickerProviderStateMixin {
   static const List<_MarketCategory> _categories = [
     _MarketCategory('فلزات', 'https://www.lbank.com/fa/market/futures/metals'),
     _MarketCategory('برترین‌ها', 'https://www.lbank.com/fa/market/futures/top'),
@@ -66,7 +66,7 @@ class _LBankFuturesCategoriesTabState
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _categories.length, vsync: _TickerProvider(this));
+    _tabController = TabController(length: _categories.length, vsync: this);
     _tabController.addListener(_handleTabChange);
     _webViewController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -168,15 +168,6 @@ class _MarketCategory {
   final String url;
 }
 
-/// A small ticker provider keeps the category TabController local to this tab.
-class _TickerProvider extends ChangeNotifier implements TickerProvider {
-  _TickerProvider(this.owner);
-
-  final State owner;
-
-  @override
-  Ticker createTicker(TickerCallback onTick) => Ticker(onTick);
-}
 
 class _MarketChartTab extends StatefulWidget {
   const _MarketChartTab();
