@@ -66,6 +66,71 @@ abstract class _HttpMarketAdapter {
   }
 }
 
+
+/// BiQuote public market feed. Its documented REST endpoints provide both
+/// latest midpoint quotes and tick-derived OHLC bars without credentials.
+class BiQuotePriceProvider extends _HttpMarketAdapter
+    implements MarketPriceProvider {
+  @override
+  String get id => 'biquote';
+  @override
+  String get displayName => 'BiQuote';
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final s = normalize(symbol);
+    final data = await getJson(Uri.https('biquote.io', '/api/$s'));
+    if (data is! Map || data['mid'] == null || data['timestamp'] == null) {
+      throw const FormatException('BiQuote quote payload is invalid');
+    }
+    final time = DateTime.tryParse(data['timestamp'].toString());
+    if (time == null) throw const FormatException('BiQuote timestamp is invalid');
+    return MarketPrice(symbol:s, price:number(data['mid'],'price'),
+      source:id, marketType:'provider_feed', timestamp:time.toUtc(),
+      changePercent: double.tryParse(data['dayDiffPercent']?.toString() ?? ''));
+  }
+}
+
+class BiQuoteCandleProvider extends _HttpMarketAdapter
+    implements MarketCandleProvider {
+  @override
+  String get id => 'biquote';
+  @override
+  String get displayName => 'BiQuote';
+
+  static const _intervals = {'1m','5m','15m','30m','1h','4h','1d'};
+
+  @override
+  Future<List<MarketCandle>> fetchCandles({
+    required String symbol, required String interval, int limit = 300,
+  }) async {
+    if (!_intervals.contains(interval)) {
+      throw ArgumentError('Unsupported BiQuote interval: $interval');
+    }
+    final s = normalize(symbol);
+    final data = await getJson(Uri.https('biquote.io', '/api/$s/ohlc', {
+      'interval':interval, 'limit':limit.clamp(1,1000).toString(),
+    }));
+    final bars = data is Map ? data['bars'] : null;
+    if (data is! Map || bars is! List) {
+      throw const FormatException('BiQuote OHLC payload is invalid');
+    }
+    return bars.whereType<Map>().map((bar) {
+      final time = DateTime.tryParse(bar['openTime']?.toString() ?? '');
+      if (time == null) throw const FormatException('BiQuote candle time is invalid');
+      return MarketCandle(
+        time:time.toUtc(),
+        open:number(bar['open'],'open'),
+        high:number(bar['high'],'high'),
+        low:number(bar['low'],'low'),
+        close:number(bar['close'],'close'),
+        volume:number(bar['volume'] ?? 0,'volume'),
+        source:id,
+      );
+    }).toList(growable:false);
+  }
+}
+
 class BybitLinearPriceProvider extends _HttpMarketAdapter
     implements MarketPriceProvider {
   @override
