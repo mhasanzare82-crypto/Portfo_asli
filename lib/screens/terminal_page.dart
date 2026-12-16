@@ -195,8 +195,20 @@ class _TerminalPageState extends State<TerminalPage> {
           result = a.price.compareTo(b.price);
           break;
         case 3:
-          result = (a.changePercent ?? double.negativeInfinity)
-              .compareTo(b.changePercent ?? double.negativeInfinity);
+          result = (a.changePercent1h ?? double.negativeInfinity)
+              .compareTo(b.changePercent1h ?? double.negativeInfinity);
+          break;
+        case 4:
+          result = (a.changePercent4h ?? double.negativeInfinity)
+              .compareTo(b.changePercent4h ?? double.negativeInfinity);
+          break;
+        case 5:
+          result = (a.changePercent12h ?? double.negativeInfinity)
+              .compareTo(b.changePercent12h ?? double.negativeInfinity);
+          break;
+        case 6:
+          result = (a.changePercent24h ?? double.negativeInfinity)
+              .compareTo(b.changePercent24h ?? double.negativeInfinity);
           break;
         default:
           result = a.symbol.compareTo(b.symbol);
@@ -526,42 +538,47 @@ class _TerminalPageState extends State<TerminalPage> {
                         _sortAscending = ascending;
                       }),
                     ),
-                    DataColumn(
-                      numeric: true,
-                      label: const Text('درصد تغییر'),
-                      onSort: (index, ascending) => setState(() {
-                        _sortColumnIndex = index;
-                        _sortAscending = ascending;
-                      }),
-                    ),
+                    ...['تغییر ۱ساعت', 'تغییر ۴ساعت', 'تغییر ۱۲ساعت', 'تغییر ۲۴ساعت']
+                        .map((label) => DataColumn(
+                              numeric: true,
+                              label: Text(label),
+                              onSort: (index, ascending) => setState(() {
+                                _sortColumnIndex = index;
+                                _sortAscending = ascending;
+                              }),
+                            )),
                   ],
                   rows: rows.map((price) {
-                    final change = price.changePercent;
+                    DataCell percentageCell(double? change) {
+                      return DataCell(Text(
+                        change == null
+                            ? '—'
+                            : '${change >= 0 ? '+' : ''}${change.toStringAsFixed(2)}%',
+                        style: TextStyle(
+                          color: change == null
+                              ? theme.colorScheme.onSurface
+                              : change >= 0
+                                  ? Colors.green
+                                  : theme.colorScheme.error,
+                        ),
+                      ));
+                    }
+
                     return DataRow(cells: [
                       DataCell(Text(price.symbol)),
                       DataCell(Text(_sourceName(price.source))),
                       DataCell(Text(price.price.toString())),
-                      DataCell(
-                        Text(
-                          change == null
-                              ? '—'
-                              : '${change >= 0 ? '+' : ''}${change.toStringAsFixed(2)}%',
-                          style: TextStyle(
-                            color: change == null
-                                ? theme.colorScheme.onSurface
-                                : change >= 0
-                                    ? Colors.green
-                                    : theme.colorScheme.error,
-                          ),
-                        ),
-                      ),
+                      percentageCell(price.changePercent1h),
+                      percentageCell(price.changePercent4h),
+                      percentageCell(price.changePercent12h),
+                      percentageCell(price.changePercent24h),
                     ]);
                   }).toList(),
                 ),
               ),
             const SizedBox(height: 6),
             Text(
-              'مرتب‌سازی با لمس عنوان هر ستون انجام می‌شود. ستون درصد تغییر فقط زمانی مقدار دارد که منبع آن را در داده فعلی ارائه کند.',
+              'مرتب‌سازی با لمس عنوان هر ستون انجام می‌شود. درصدهای ۱، ۴، ۱۲ و ۲۴ ساعته فقط از فیلدهای واقعی API منبع نمایش داده می‌شوند؛ در صورت نبود داده، خط تیره درج می‌شود.',
               style: theme.textTheme.bodySmall,
             ),
           ],
