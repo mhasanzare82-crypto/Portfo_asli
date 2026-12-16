@@ -30,6 +30,7 @@ import 'pre_trade_management_page.dart';
 import 'price_alerts_page.dart';
 import 'reports_page.dart';
 import 'trade_card_settings_page.dart';
+import 'terminal_page.dart';
 import 'trade_details_page.dart';
 import 'new_trade_page.dart' as trade_notes;
 import 'number_display_settings_page.dart';
@@ -1915,6 +1916,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.terminal),
+            title: const Text('ترمینال'),
+            subtitle: const Text(
+              'دریافت و بررسی مستقل قیمت لحظه‌ای و داده‌های کندلی از منابع بازار',
+            ),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const TerminalPage(),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
         Card(
           child: ListTile(
             leading: const Icon(
