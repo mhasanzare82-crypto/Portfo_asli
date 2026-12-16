@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../services/lbank_kline_service.dart';
 import '../../../services/lbank_service.dart';
 import '../market_data_models.dart';
