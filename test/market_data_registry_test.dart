@@ -18,11 +18,15 @@ void main() {
       expect(MarketDataRegistry.candleById('deriv_public'), isNotNull);
     });
 
-    test('Coinbase and Kraken remain price-only', () {
+    test('Coinbase and Kraken expose real spot OHLC capabilities', () {
       expect(MarketDataRegistry.priceById('coinbase_spot'), isNotNull);
-      expect(MarketDataRegistry.candleById('coinbase_spot'), isNull);
+      expect(MarketDataRegistry.candleById('coinbase_spot'), isNotNull);
       expect(MarketDataRegistry.priceById('kraken_spot'), isNotNull);
-      expect(MarketDataRegistry.candleById('kraken_spot'), isNull);
+      expect(MarketDataRegistry.candleById('kraken_spot'), isNotNull);
+    });
+
+    test('unknown price-only sources never receive an invented candle adapter', () {
+      expect(MarketDataRegistry.candleById('unknown_price_source'), isNull);
     });
 
     test('every registered candle provider has a matching price provider', () {
