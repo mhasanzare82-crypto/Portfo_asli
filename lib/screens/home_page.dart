@@ -21,7 +21,7 @@ import '../services/lbank_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/trade_card.dart';
 import 'asset_management_page.dart';
-import 'analysis_page.dart';
+import 'market_page.dart';
 import 'custom_fields_page.dart';
 import 'custom_image_gallery_page.dart';
 import 'trade_notes_page.dart' as new_trade;
@@ -95,7 +95,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static const List<String> _tabTitles = [
     'داشبورد',
     'معاملات باز',
-    'تحلیل‌ها',
+    'بازار',
     'گزارش‌ها و آمار',
     'موارد سفارشی',
   ];
@@ -2073,7 +2073,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onRefresh: _refresh,
         onChanged: _refresh,
       ),
-      const AnalysisPage(),
+      const MarketPage(),
       ReportsPage(
         embedded: true,
       ),
@@ -2164,12 +2164,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           NavigationDestination(
             icon: Icon(
-              Icons.analytics_outlined,
+              Icons.storefront_outlined,
             ),
             selectedIcon: Icon(
-              Icons.analytics,
+              Icons.storefront,
             ),
-            label: 'تحلیل‌ها',
+            label: 'بازار',
           ),
           NavigationDestination(
             icon: Icon(
