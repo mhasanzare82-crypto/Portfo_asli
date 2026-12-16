@@ -34,6 +34,8 @@ class _TerminalPageState extends State<TerminalPage> {
   String? _priceError;
   String? _candleError;
   Timer? _priceTimer;
+  int _priceGeneration = 0;
+  int _candleGeneration = 0;
 
   @override
   void initState() {
@@ -54,28 +56,46 @@ class _TerminalPageState extends State<TerminalPage> {
   String get _symbol => _symbolController.text.trim().toUpperCase();
 
   Future<void> _refreshAll() async {
+    _priceGeneration++;
+    _candleGeneration++;
+    if (mounted) {
+      setState(() {
+        _price = null;
+        _candles = const [];
+        _priceError = null;
+        _candleError = null;
+        _loadingPrice = false;
+        _loadingCandles = false;
+      });
+    }
     await Future.wait([_loadPrice(), _loadCandles()]);
   }
 
   Future<void> _loadPrice() async {
     if (_symbol.isEmpty || _loadingPrice) return;
+    final generation = ++_priceGeneration;
     setState(() {
       _loadingPrice = true;
       _priceError = null;
     });
     try {
       final result = await _selectedPriceProvider.fetchPrice(_symbol);
-      if (!mounted) return;
+      if (!mounted || generation != _priceGeneration) return;
       setState(() => _price = result);
     } catch (error) {
-      if (mounted) setState(() => _priceError = error.toString());
+      if (mounted && generation == _priceGeneration) {
+        setState(() => _priceError = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loadingPrice = false);
+      if (mounted && generation == _priceGeneration) {
+        setState(() => _loadingPrice = false);
+      }
     }
   }
 
   Future<void> _loadCandles() async {
     if (_symbol.isEmpty || _loadingCandles) return;
+    final generation = ++_candleGeneration;
     setState(() {
       _loadingCandles = true;
       _candleError = null;
@@ -85,12 +105,16 @@ class _TerminalPageState extends State<TerminalPage> {
         symbol: _symbol,
         interval: _interval,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _candleGeneration) return;
       setState(() => _candles = result);
     } catch (error) {
-      if (mounted) setState(() => _candleError = error.toString());
+      if (mounted && generation == _candleGeneration) {
+        setState(() => _candleError = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loadingCandles = false);
+      if (mounted && generation == _candleGeneration) {
+        setState(() => _loadingCandles = false);
+      }
     }
   }
 
@@ -198,7 +222,13 @@ class _TerminalPageState extends State<TerminalPage> {
                     ).toList(),
                     onChanged: (value) {
                       if (value == null) return;
-                      setState(() => _priceSource = value);
+                      setState(() {
+                        _priceSource = value;
+                        _price = null;
+                        _priceError = null;
+                        _loadingPrice = false;
+                        _priceGeneration++;
+                      });
                       _loadPrice();
                     },
                   ),
@@ -257,7 +287,13 @@ class _TerminalPageState extends State<TerminalPage> {
                     ).toList(),
                     onChanged: (value) {
                       if (value == null) return;
-                      setState(() => _candleSource = value);
+                      setState(() {
+                        _candleSource = value;
+                        _candles = const [];
+                        _candleError = null;
+                        _loadingCandles = false;
+                        _candleGeneration++;
+                      });
                       _loadCandles();
                     },
                   ),
