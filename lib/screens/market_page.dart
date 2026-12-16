@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'analysis_page.dart';
+import 'market_workspace_page.dart';
 
 /// Main market section: analysis tools and the market workspace.
 class MarketPage extends StatelessWidget {
@@ -24,25 +25,8 @@ class MarketPage extends StatelessWidget {
         body: const TabBarView(
           children: [
             AnalysisPage(embedded: true),
-            _MarketWorkspace(),
+            MarketWorkspacePage(),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MarketWorkspace extends StatelessWidget {
-  const _MarketWorkspace();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'بخش مارکت\n\nفضای مستقل مشاهده و بررسی بازار در این قسمت قرار می‌گیرد.',
-          textAlign: TextAlign.center,
         ),
       ),
     );
