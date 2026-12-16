@@ -25,7 +25,9 @@ import '../services/notification_service.dart';
 import '../utils/number_formatter.dart' as numbers;
 
 class AnalysisPage extends StatefulWidget {
-  const AnalysisPage({super.key});
+  final bool embedded;
+
+  const AnalysisPage({super.key, this.embedded = false});
 
   @override
   State<AnalysisPage> createState() => _AnalysisPageState();
@@ -824,7 +826,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
         initialIndex: 0,
         child: Scaffold(
           appBar: AppBar(
-              title: const Text('تحلیل‌ها'),
+              toolbarHeight: widget.embedded ? 0 : null,
+              title: widget.embedded ? null : const Text('تحلیل‌ها'),
               bottom: const TabBar(isScrollable: true, tabs: [
                 Tab(text: 'کابین تحلیل', icon: Icon(Icons.public)),
                 Tab(
