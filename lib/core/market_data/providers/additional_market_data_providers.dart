@@ -182,6 +182,83 @@ class DerivCandleProvider extends _DerivPublicAdapter
   }
 }
 
+
+/// KuCoin classic USDT-margined perpetual contracts. Generic BTCUSDT is
+/// mapped to KuCoin's XBTUSDTM contract identifier.
+class KucoinFuturesAdapter extends _HttpMarketAdapter {
+  String contractSymbol(String symbol) {
+    final s = normalize(symbol);
+    if (!s.endsWith('USDT') || s.length <= 4) {
+      throw ArgumentError('KuCoin Futures expects a USDT pair such as BTCUSDT');
+    }
+    var base = s.substring(0, s.length - 4);
+    if (base == 'BTC') base = 'XBT';
+    return '${base}USDTM';
+  }
+}
+
+class KucoinFuturesPriceProvider extends KucoinFuturesAdapter
+    implements MarketPriceProvider {
+  @override
+  String get id => 'kucoin_usdt_futures';
+  @override
+  String get displayName => 'KuCoin USDT Futures';
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final s = normalize(symbol);
+    final contract = contractSymbol(s);
+    final data = await getJson(Uri.https('api-futures.kucoin.com',
+        '/api/v1/ticker', {'symbol':contract}));
+    final item = data is Map ? data['data'] : null;
+    if (data is! Map || data['code']?.toString() != '200000' ||
+        item is! Map || item['price'] == null) {
+      throw const FormatException('KuCoin Futures ticker unavailable');
+    }
+    return MarketPrice(symbol:s, price:number(item['price'],'price'),
+      source:id, marketType:'usdt_perpetual', timestamp:DateTime.now().toUtc());
+  }
+}
+
+class KucoinFuturesCandleProvider extends KucoinFuturesAdapter
+    implements MarketCandleProvider {
+  @override
+  String get id => 'kucoin_usdt_futures';
+  @override
+  String get displayName => 'KuCoin USDT Futures';
+
+  static const _granularity = {
+    '1m':1, '5m':5, '15m':15, '30m':30,
+    '1h':60, '4h':240, '1d':1440,
+  };
+
+  @override
+  Future<List<MarketCandle>> fetchCandles({
+    required String symbol, required String interval, int limit = 300,
+  }) async {
+    final minutes = _granularity[interval];
+    if (minutes == null) throw ArgumentError('Unsupported KuCoin interval: $interval');
+    final now = DateTime.now().toUtc();
+    final end = now.millisecondsSinceEpoch;
+    final start = now.subtract(Duration(minutes:minutes * limit.clamp(1,500)))
+        .millisecondsSinceEpoch;
+    final data = await getJson(Uri.https('api-futures.kucoin.com',
+        '/api/v1/kline/query', {
+          'symbol':contractSymbol(symbol),
+          'granularity':minutes.toString(),
+          'from':start.toString(),
+          'to':end.toString(),
+        }));
+    final rows = data is Map ? data['data'] : null;
+    if (data is! Map || data['code']?.toString() != '200000' || rows is! List) {
+      throw const FormatException('KuCoin Futures kline unavailable');
+    }
+    return rows.whereType<List>().where((row)=>row.length>=6).map((row)=>
+      candle(row,timeIndex:0,openIndex:1,highIndex:2,lowIndex:3,
+        closeIndex:4,volumeIndex:5,source:id)).toList(growable:false);
+  }
+}
+
 class BiQuotePriceProvider extends _HttpMarketAdapter
     implements MarketPriceProvider {
   @override
