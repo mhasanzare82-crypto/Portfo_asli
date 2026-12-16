@@ -22,7 +22,7 @@ class MarketWorkspacePage extends StatelessWidget {
             child: const TabBar(
               tabs: [
                 Tab(text: 'قیمت‌ها', icon: Icon(Icons.price_change_outlined)),
-                Tab(text: 'نمودار', icon: Icon(Icons.candlestick_chart_outlined)),
+                Tab(text: 'نمودار', icon: Icon(Icons.show_chart)),
               ],
             ),
           ),
@@ -135,6 +135,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
               _price = null;
               _error = null;
               _requestGeneration++;
+              _loading = false;
             });
             _refresh();
           },
