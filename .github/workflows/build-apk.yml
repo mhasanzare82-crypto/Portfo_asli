@@ -19,6 +19,7 @@ on:
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - 'assets/**'
+      - 'test/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -31,6 +32,10 @@ on:
       - 'pubspec.lock'
       - 'assets/**'
   workflow_dispatch:
+
+concurrency:
+  group: terminal-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -62,6 +67,9 @@ jobs:
 
       - name: Resolve dependencies
         run: flutter pub get
+
+      - name: Run Flutter tests
+        run: flutter test
 
       - name: Build release APK
         run: flutter build apk --release
