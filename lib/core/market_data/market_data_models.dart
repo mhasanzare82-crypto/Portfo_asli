@@ -10,6 +10,10 @@ class MarketPrice {
     required this.marketType,
     required this.timestamp,
     this.changePercent,
+    this.changePercent1h,
+    this.changePercent4h,
+    this.changePercent12h,
+    this.changePercent24h,
   });
 
   final String symbol;
@@ -17,7 +21,13 @@ class MarketPrice {
   final String source;
   final String marketType;
   final DateTime timestamp;
+  /// Exchange-reported percentage changes. Null means the source does not
+  /// publish this exact interval; the UI must render an em dash.
   final double? changePercent;
+  final double? changePercent1h;
+  final double? changePercent4h;
+  final double? changePercent12h;
+  final double? changePercent24h;
 }
 
 class MarketCandle {
