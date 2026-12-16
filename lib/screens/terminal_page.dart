@@ -3,9 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/market_data/market_data_models.dart';
-import '../core/market_data/providers/lbank_market_data_provider.dart';
-import '../core/market_data/providers/binance_futures_market_data_provider.dart';
 import '../core/market_data/market_data_provider.dart';
+import '../core/market_data/market_data_registry.dart';
 
 class TerminalPage extends StatefulWidget {
   const TerminalPage({super.key});
@@ -20,18 +19,14 @@ class _TerminalPageState extends State<TerminalPage> {
 
   final List<String> _intervals = const ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
   String _interval = '1m';
-  String _priceSource = 'lbank';
-  String _candleSource = 'lbank';
+  String _priceSource = 'lbank_futures';
+  String _candleSource = 'lbank_futures';
 
   MarketPriceProvider get _selectedPriceProvider =>
-      _priceSource == 'binance'
-          ? BinanceFuturesPriceProvider()
-          : LBankPriceProvider();
+      MarketDataRegistry.priceById(_priceSource)!;
 
   MarketCandleProvider get _selectedCandleProvider =>
-      _candleSource == 'binance'
-          ? BinanceFuturesCandleProvider()
-          : LBankCandleProvider();
+      MarketDataRegistry.candleById(_candleSource)!;
   MarketPrice? _price;
   List<MarketCandle> _candles = const [];
   bool _loadingPrice = false;
@@ -187,7 +182,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _sectionTitle('قیمت لحظه‌ای', trailing: Text(
-                    _priceSource == 'binance' ? 'Binance Futures' : 'LBank Futures',
+                    _selectedPriceProvider.displayName,
                     style: theme.textTheme.labelMedium,
                   )),
                   const SizedBox(height: 10),
@@ -198,10 +193,9 @@ class _TerminalPageState extends State<TerminalPage> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: const [
-                      DropdownMenuItem(value: 'lbank', child: Text('LBank Futures')),
-                      DropdownMenuItem(value: 'binance', child: Text('Binance Futures')),
-                    ],
+                    items: MarketDataRegistry.priceProviders.map((provider) =>
+                      DropdownMenuItem(value: provider.id, child: Text(provider.displayName)),
+                    ).toList(),
                     onChanged: (value) {
                       if (value == null) return;
                       setState(() => _priceSource = value);
@@ -239,7 +233,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _sectionTitle('کندل‌ها', trailing: Text(
-                    '${_candleSource == 'binance' ? 'Binance' : 'LBank'} · $_interval',
+                    '${_selectedCandleProvider.displayName} · $_interval',
                     style: theme.textTheme.labelMedium,
                   )),
                   const SizedBox(height: 10),
@@ -250,10 +244,9 @@ class _TerminalPageState extends State<TerminalPage> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: const [
-                      DropdownMenuItem(value: 'lbank', child: Text('LBank Futures')),
-                      DropdownMenuItem(value: 'binance', child: Text('Binance Futures')),
-                    ],
+                    items: MarketDataRegistry.candleProviders.map((provider) =>
+                      DropdownMenuItem(value: provider.id, child: Text(provider.displayName)),
+                    ).toList(),
                     onChanged: (value) {
                       if (value == null) return;
                       setState(() => _candleSource = value);
@@ -292,7 +285,7 @@ class _TerminalPageState extends State<TerminalPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            'در این مرحله انتخاب منبع قیمت و کندل مستقل است و هر دو مسیر LBank Futures و Binance USDⓈ-M Futures آداپتور واقعی دارند.',
+            'منابع قیمت و کندل مستقل انتخاب می‌شوند. فقط منابع دارای داده OHLC واقعی در فهرست کندل‌ها نمایش داده می‌شوند؛ منابع قیمت‌محور در بخش قیمت لحظه‌ای باقی می‌مانند.',
             style: theme.textTheme.bodySmall,
           ),
         ],
