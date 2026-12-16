@@ -507,6 +507,110 @@ class KrakenSpotPriceProvider extends _HttpMarketAdapter
   }
 }
 
+
+/// Coinbase Exchange public spot candles. The endpoint returns [time, low,
+/// high, open, close, volume], which is normalized to the shared OHLC model.
+class CoinbaseSpotCandleProvider extends _HttpMarketAdapter
+    implements MarketCandleProvider {
+  @override
+  String get id => 'coinbase_spot';
+  @override
+  String get displayName => 'Coinbase Spot';
+
+  String _product(String symbol) {
+    final s = normalize(symbol);
+    final quote = s.endsWith('USDT') ? 'USDT' : (s.endsWith('USD') ? 'USD' : '');
+    if (quote.isEmpty || s.length <= quote.length) {
+      throw ArgumentError('Coinbase expects a USD/USDT pair such as BTCUSD');
+    }
+    return '${s.substring(0,s.length-quote.length)}-$quote';
+  }
+
+  static const _granularities = {
+    '1m':60, '5m':300, '15m':900, '1h':3600, '1d':86400,
+  };
+
+  @override
+  Future<List<MarketCandle>> fetchCandles({
+    required String symbol, required String interval, int limit = 300,
+  }) async {
+    final granularity = _granularities[interval];
+    if (granularity == null) {
+      throw ArgumentError('Coinbase does not provide $interval directly');
+    }
+    final end = DateTime.now().toUtc();
+    final start = end.subtract(Duration(seconds:granularity * limit.clamp(1,300)));
+    final data = await getJson(Uri.https('api.exchange.coinbase.com',
+        '/products/${_product(symbol)}/candles', {
+          'granularity':granularity.toString(),
+          'start':start.toIso8601String(),
+          'end':end.toIso8601String(),
+        }));
+    if (data is! List) throw const FormatException('Coinbase candle payload is invalid');
+    return data.whereType<List>().where((row)=>row.length>=6).map((row)=>
+      MarketCandle(
+        time:DateTime.fromMillisecondsSinceEpoch(
+          int.parse(row[0].toString()) * 1000, isUtc:true),
+        open:number(row[3],'open'),
+        high:number(row[2],'high'),
+        low:number(row[1],'low'),
+        close:number(row[4],'close'),
+        volume:number(row[5],'volume'),
+        source:id,
+      )).toList(growable:false).reversed.toList(growable:false);
+  }
+}
+
+/// Kraken public spot OHLC endpoint. Kraken timestamps are Unix seconds and
+/// rows contain [time, open, high, low, close, vwap, volume, count].
+class KrakenSpotCandleProvider extends _HttpMarketAdapter
+    implements MarketCandleProvider {
+  @override
+  String get id => 'kraken_spot';
+  @override
+  String get displayName => 'Kraken Spot';
+
+  String _pair(String symbol) {
+    final s = normalize(symbol);
+    if (!s.endsWith('USD') && !s.endsWith('USDT')) {
+      throw ArgumentError('Kraken expects a USD/USDT pair such as BTCUSD');
+    }
+    final quote = s.endsWith('USDT') ? 'USDT' : 'USD';
+    var base = s.substring(0,s.length-quote.length);
+    if (base == 'BTC') base = 'XBT';
+    if (base == 'DOGE') base = 'XDG';
+    return '$base$quote';
+  }
+
+  static const _intervals = {
+    '1m':1, '5m':5, '15m':15, '30m':30,
+    '1h':60, '4h':240, '1d':1440,
+  };
+
+  @override
+  Future<List<MarketCandle>> fetchCandles({
+    required String symbol, required String interval, int limit = 300,
+  }) async {
+    final minutes = _intervals[interval];
+    if (minutes == null) throw ArgumentError('Unsupported Kraken interval: $interval');
+    final data = await getJson(Uri.https('api.kraken.com','/0/public/OHLC',{
+      'pair':_pair(symbol), 'interval':minutes.toString(),
+    }));
+    if (data is! Map || data['error'] is! List ||
+        (data['error'] as List).isNotEmpty || data['result'] is! Map) {
+      throw const FormatException('Kraken OHLC request failed');
+    }
+    final result = data['result'] as Map;
+    final key = result.keys.where((k)=>k.toString()!='last').firstOrNull;
+    final rows = key == null ? null : result[key];
+    if (rows is! List) throw const FormatException('Kraken OHLC data unavailable');
+    return rows.whereType<List>().where((row)=>row.length>=7).map((row)=>
+      candle(row,timeIndex:0,openIndex:1,highIndex:2,lowIndex:3,
+        closeIndex:4,volumeIndex:6,source:id,seconds:true))
+      .toList(growable:false).reversed.take(limit.clamp(1,720)).toList();
+  }
+}
+
 class BitgetUsdtPriceProvider extends _HttpMarketAdapter
     implements MarketPriceProvider {
   @override
