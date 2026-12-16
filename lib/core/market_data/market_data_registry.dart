@@ -14,6 +14,8 @@ class MarketDataRegistry {
     BybitLinearPriceProvider(),
     OkxSwapPriceProvider(),
     BitgetUsdtPriceProvider(),
+    CoinbaseSpotPriceProvider(),
+    KrakenSpotPriceProvider(),
   ];
 
   static final List<MarketCandleProvider> candleProviders = [
