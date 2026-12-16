@@ -8,6 +8,11 @@ void main() {
       expect(MarketDataRegistry.candleById('biquote'), isNotNull);
     });
 
+    test('KuCoin Futures exposes independent price and OHLC capabilities', () {
+      expect(MarketDataRegistry.priceById('kucoin_usdt_futures'), isNotNull);
+      expect(MarketDataRegistry.candleById('kucoin_usdt_futures'), isNotNull);
+    });
+
     test('Deriv exposes independent price and OHLC capabilities', () {
       expect(MarketDataRegistry.priceById('deriv_public'), isNotNull);
       expect(MarketDataRegistry.candleById('deriv_public'), isNotNull);
