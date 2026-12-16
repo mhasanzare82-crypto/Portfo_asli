@@ -4,6 +4,7 @@ import 'color_settings_page.dart';
 import 'custom_fields_page.dart';
 import 'custom_image_gallery_page.dart';
 import 'pre_trade_management_page.dart';
+import 'terminal_page.dart';
 
 class CustomManagementPage extends StatelessWidget {
   const CustomManagementPage({
