@@ -76,6 +76,7 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
   @override
   void initState() {
     super.initState();
+    _FavoriteSymbolsStore.load();
     _tabController = TabController(length: _categories.length + 1, vsync: this)
       ..addListener(_handleTabChange);
     _webViewController = WebViewController()
@@ -159,7 +160,10 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
       Align(
         alignment: AlignmentDirectional.centerEnd,
         child: TextButton.icon(
-          onPressed: () => setState(() => _showNativePrices = true),
+          onPressed: () => setState(() {
+            _selectedFavoriteSymbol = null;
+            _showNativePrices = true;
+          }),
           icon: const Icon(Icons.search),
           label: const Text('قیمت نماد / انتخاب منبع'),
         ),
