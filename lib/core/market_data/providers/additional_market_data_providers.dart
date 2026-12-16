@@ -240,7 +240,7 @@ class KucoinFuturesCandleProvider extends KucoinFuturesAdapter
     if (minutes == null) throw ArgumentError('Unsupported KuCoin interval: $interval');
     final now = DateTime.now().toUtc();
     final end = now.millisecondsSinceEpoch;
-    final start = now.subtract(Duration(minutes:minutes * limit.clamp(1,500)))
+    final start = now.subtract(Duration(minutes:minutes * limit.clamp(1,500).toInt()))
         .millisecondsSinceEpoch;
     final data = await getJson(Uri.https('api-futures.kucoin.com',
         '/api/v1/kline/query', {
@@ -601,13 +601,22 @@ class KrakenSpotCandleProvider extends _HttpMarketAdapter
       throw const FormatException('Kraken OHLC request failed');
     }
     final result = data['result'] as Map;
-    final key = result.keys.where((k)=>k.toString()!='last').firstOrNull;
-    final rows = key == null ? null : result[key];
+    dynamic rows;
+    for (final entry in result.entries) {
+      if (entry.key.toString() != 'last') {
+        rows = entry.value;
+        break;
+      }
+    }
     if (rows is! List) throw const FormatException('Kraken OHLC data unavailable');
-    return rows.whereType<List>().where((row)=>row.length>=7).map((row)=>
+    final candles = rows.whereType<List>().where((row)=>row.length>=7).map((row)=>
       candle(row,timeIndex:0,openIndex:1,highIndex:2,lowIndex:3,
         closeIndex:4,volumeIndex:6,source:id,seconds:true))
-      .toList(growable:false).reversed.take(limit.clamp(1,720)).toList();
+      .toList(growable:false);
+    final count = limit.clamp(1,720).toInt();
+    return candles.length > count
+        ? candles.sublist(candles.length - count)
+        : candles;
   }
 }
 
