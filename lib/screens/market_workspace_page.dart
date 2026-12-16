@@ -123,10 +123,12 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     if (selected) _refresh();
   }
 
-  String _sourceName(String id) => _providers
-      .where((provider) => provider.id == id)
-      .map((provider) => provider.displayName)
-      .firstOrNull ?? id;
+  String _sourceName(String id) {
+    for (final provider in _providers) {
+      if (provider.id == id) return provider.displayName;
+    }
+    return id;
+  }
 
   List<MarketPrice> get _rows {
     final result = _selectedSources
