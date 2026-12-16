@@ -14,6 +14,9 @@ class MarketPrice {
     this.changePercent4h,
     this.changePercent12h,
     this.changePercent24h,
+    this.quoteVolume1hUsdt,
+    this.quoteVolume4hUsdt,
+    this.quoteVolume24hUsdt,
   });
 
   final String symbol;
@@ -28,6 +31,10 @@ class MarketPrice {
   final double? changePercent4h;
   final double? changePercent12h;
   final double? changePercent24h;
+  /// Quote-currency turnover, populated only when the source reports USDT.
+  final double? quoteVolume1hUsdt;
+  final double? quoteVolume4hUsdt;
+  final double? quoteVolume24hUsdt;
 }
 
 class MarketCandle {
