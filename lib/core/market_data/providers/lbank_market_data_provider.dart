@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 import '../../../services/lbank_kline_service.dart';
 import '../../../services/lbank_service.dart';
@@ -8,6 +11,73 @@ import '../market_data_provider.dart';
 /// Adapts the existing LBank Futures services to the shared market-data model.
 /// The legacy trading price service remains untouched.
 class LBankPriceProvider implements MarketPriceProvider {
+  static const String _apiHost = 'openapi.lbank.com';
+
+  Future<Map<String, double?>> _fetchUsdtTurnover(String symbol) async {
+    final result = <String, double?>{
+      '1h': null, '4h': null, '24h': null,
+    };
+    Future<dynamic> post(String path, Map<String, dynamic> body) async {
+      final timestampNs =
+          (DateTime.now().microsecondsSinceEpoch * 1000).toString();
+      final response = await http.post(
+        Uri.https(_apiHost, path),
+        headers: const {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        }..addAll({'ex-timestamp': timestampNs}),
+        body: jsonEncode(body),
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) {
+        throw Exception('LBank turnover HTTP ${response.statusCode}');
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map || decoded['code']?.toString() != '200') {
+        throw FormatException('LBank turnover response is invalid');
+      }
+      return decoded['data'];
+    }
+
+    for (final interval in const ['1h', '4h']) {
+      try {
+        final data = await post('/api/v3/market/kline', {
+          'category': 'linear',
+          'symbol': symbol,
+          'interval': interval,
+          'limit': 1,
+        });
+        final rows = data is Map ? data['list'] : data;
+        if (rows is List && rows.isNotEmpty && rows.first is Map) {
+          final raw = rows.first['amount'];
+          final value = double.tryParse(raw?.toString() ?? '');
+          if (value != null && value.isFinite && value >= 0) {
+            result[interval] = value;
+          }
+        }
+      } catch (_) {
+        // Missing turnover remains null; never substitute base-asset qty.
+      }
+    }
+
+    try {
+      final data = await post('/api/v3/market/tickers', {
+        'category': 'linear',
+        'symbols': [symbol],
+      });
+      final rows = data is Map ? data['list'] : data;
+      if (rows is List && rows.isNotEmpty && rows.first is Map) {
+        final raw = rows.first['turnover24'];
+        final value = double.tryParse(raw?.toString() ?? '');
+        if (value != null && value.isFinite && value >= 0) {
+          result['24h'] = value;
+        }
+      }
+    } catch (_) {
+      // 24h turnover is optional when the ticker endpoint is unavailable.
+    }
+    return result;
+  }
+
   @override
   String get id => 'lbank_futures';
 
@@ -22,12 +92,16 @@ class LBankPriceProvider implements MarketPriceProvider {
     if (value == null || value <= 0) {
       throw StateError('قیمت $normalized از LBank دریافت نشد.');
     }
+    final turnover = await _fetchUsdtTurnover(normalized);
     return MarketPrice(
       symbol: normalized,
       price: value,
       source: id,
       marketType: 'linear_futures',
       timestamp: DateTime.now().toUtc(),
+      quoteVolume1hUsdt: turnover['1h'],
+      quoteVolume4hUsdt: turnover['4h'],
+      quoteVolume24hUsdt: turnover['24h'],
     );
   }
 }
