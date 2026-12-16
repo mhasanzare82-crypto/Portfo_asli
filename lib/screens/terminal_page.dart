@@ -232,6 +232,18 @@ class _TerminalPageState extends State<TerminalPage> {
                       _loadPrice();
                     },
                   ),
+                  if (_priceSource == 'biquote')
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text('نماد را مطابق فهرست BiQuote وارد کن؛ نمونه: BTCUSD یا XAUUSD.',
+                        style: TextStyle(fontSize: 12)),
+                    ),
+                  if (_priceSource == 'deriv_public')
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text('برای Deriv باید کد بومی نماد را وارد کنی؛ نمونه: R_100.',
+                        style: TextStyle(fontSize: 12)),
+                    ),
                   if (MarketDataRegistry.candleById(_priceSource) == null)
                     const Padding(
                       padding: EdgeInsets.only(top: 8),
