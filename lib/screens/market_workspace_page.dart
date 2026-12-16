@@ -315,32 +315,28 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
           comparison = a.price.compareTo(b.price);
           break;
         case 3:
-          comparison = (a.quoteVolume1hUsdt ?? double.negativeInfinity)
-              .compareTo(b.quoteVolume1hUsdt ?? double.negativeInfinity);
-          break;
-        case 4:
-          comparison = (a.quoteVolume4hUsdt ?? double.negativeInfinity)
-              .compareTo(b.quoteVolume4hUsdt ?? double.negativeInfinity);
-          break;
-        case 5:
-          comparison = (a.quoteVolume24hUsdt ?? double.negativeInfinity)
-              .compareTo(b.quoteVolume24hUsdt ?? double.negativeInfinity);
-          break;
-        case 6:
           comparison = (a.changePercent1h ?? double.negativeInfinity)
               .compareTo(b.changePercent1h ?? double.negativeInfinity);
           break;
-        case 7:
+        case 4:
           comparison = (a.changePercent4h ?? double.negativeInfinity)
               .compareTo(b.changePercent4h ?? double.negativeInfinity);
           break;
-        case 8:
-          comparison = (a.changePercent12h ?? double.negativeInfinity)
-              .compareTo(b.changePercent12h ?? double.negativeInfinity);
-          break;
-        case 9:
+        case 5:
           comparison = (a.changePercent24h ?? double.negativeInfinity)
               .compareTo(b.changePercent24h ?? double.negativeInfinity);
+          break;
+        case 6:
+          comparison = (a.quoteVolume1hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume1hUsdt ?? double.negativeInfinity);
+          break;
+        case 7:
+          comparison = (a.quoteVolume4hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume4hUsdt ?? double.negativeInfinity);
+          break;
+        case 8:
+          comparison = (a.quoteVolume24hUsdt ?? double.negativeInfinity)
+              .compareTo(b.quoteVolume24hUsdt ?? double.negativeInfinity);
           break;
         default:
           comparison = a.symbol.compareTo(b.symbol);
@@ -542,26 +538,24 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                       columns: [
                         _column('نام نماد', 0),
                         _column('صرافی', 1),
-                        _column('قیمت', 2, numeric: true),
-                        _column('حجم ۱h (USDT)', 3, numeric: true),
-                        _column('حجم ۴h (USDT)', 4, numeric: true),
-                        _column('حجم ۲۴h (USDT)', 5, numeric: true),
-                        _column('تغییر ۱h', 6, numeric: true),
-                        _column('تغییر ۴h', 7, numeric: true),
-                        _column('تغییر ۱۲h', 8, numeric: true),
-                        _column('تغییر ۲۴h', 9, numeric: true),
+                        _column('قیمت لحظه‌ای', 2, numeric: true),
+                        _column('تغییر ۱h (%)', 3, numeric: true),
+                        _column('تغییر ۴h (%)', 4, numeric: true),
+                        _column('تغییر ۲۴h (%)', 5, numeric: true),
+                        _column('حجم ۱h (USDT)', 6, numeric: true),
+                        _column('حجم ۴h (USDT)', 7, numeric: true),
+                        _column('حجم ۲۴h (USDT)', 8, numeric: true),
                       ],
                       rows: rows.map((price) => DataRow(cells: [
                         DataCell(Text(price.symbol)),
                         DataCell(Text(_sourceName(price.source))),
                         DataCell(Text(price.price.toString())),
+                        _changeCell(price.changePercent1h, theme),
+                        _changeCell(price.changePercent4h, theme),
+                        _changeCell(price.changePercent24h, theme),
                         DataCell(Text(_formatUsdt(price.quoteVolume1hUsdt))),
                         DataCell(Text(_formatUsdt(price.quoteVolume4hUsdt))),
                         DataCell(Text(_formatUsdt(price.quoteVolume24hUsdt))),
-                        _changeCell(price.changePercent1h, theme),
-                        _changeCell(price.changePercent4h, theme),
-                        _changeCell(price.changePercent12h, theme),
-                        _changeCell(price.changePercent24h, theme),
                       ])).toList(),
                     ),
                   ),
