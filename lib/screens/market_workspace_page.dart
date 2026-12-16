@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../core/market_data/market_data_models.dart';
 import '../core/market_data/market_data_registry.dart';
 import '../core/market_data/market_data_provider.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
 import '../widgets/lbank_candlestick_chart.dart';
 
 /// Market workspace shown inside Market > Market.
@@ -28,7 +30,7 @@ class MarketWorkspacePage extends StatelessWidget {
           ),
           const Expanded(
             child: TabBarView(
-              children: [_MarketPricesTab(), _MarketChartTab()],
+              children: [_LBankFuturesCategoriesTab(), _MarketChartTab()],
             ),
           ),
         ],
@@ -37,14 +39,162 @@ class MarketWorkspacePage extends StatelessWidget {
   }
 }
 
-class _MarketPricesTab extends StatefulWidget {
-  const _MarketPricesTab();
+/// Displays the official LBank futures market pages under one native,
+/// horizontally-scrollable category selector.
+class _LBankFuturesCategoriesTab extends StatefulWidget {
+  const _LBankFuturesCategoriesTab();
 
   @override
-  State<_MarketPricesTab> createState() => _MarketPricesTabState();
+  State<_LBankFuturesCategoriesTab> createState() =>
+      _LBankFuturesCategoriesTabState();
 }
 
-class _MarketPricesTabState extends State<_MarketPricesTab> {
+class _LBankFuturesCategoriesTabState
+    extends State<_LBankFuturesCategoriesTab> with SingleTickerProviderStateMixin {
+  static const List<_MarketCategory> _categories = [
+    _MarketCategory('فلزات', 'https://www.lbank.com/fa/market/futures/metals'),
+    _MarketCategory('برترین‌ها', 'https://www.lbank.com/fa/market/futures/top'),
+    _MarketCategory('سهام', 'https://www.lbank.com/fa/market/futures/stocks'),
+    _MarketCategory('پیش از عرضه اولیه', 'https://www.lbank.com/fa/market/futures/preipo'),
+    _MarketCategory('کالاها', 'https://www.lbank.com/fa/market/futures/commodities'),
+    _MarketCategory('شاخص‌ها', 'https://www.lbank.com/fa/market/futures/indices'),
+    _MarketCategory('فارکس', 'https://www.lbank.com/fa/market/futures/forex'),
+    _MarketCategory('دیفای', 'https://www.lbank.com/fa/market/futures/defi'),
+    _MarketCategory('لایه ۱ و ۲', 'https://www.lbank.com/fa/market/futures/layer1-layer2'),
+  ];
+
+  late final TabController _tabController;
+  late final WebViewController _webViewController;
+  int _selectedIndex = 0;
+  bool _loading = true;
+  String? _loadError;
+  bool _showSymbolLookup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: _categories.length, vsync: this);
+    _tabController.addListener(_handleTabChange);
+    _webViewController = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (mounted) {
+              setState(() {
+                _loading = true;
+                _loadError = null;
+              });
+            }
+          },
+          onPageFinished: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame == true && mounted) {
+              setState(() {
+                _loading = false;
+                _loadError = 'بارگذاری صفحه بازار ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.';
+              });
+            }
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(_categories.first.url));
+  }
+
+  void _handleTabChange() {
+    if (_tabController.indexIsChanging) return;
+    final nextIndex = _tabController.index;
+    if (nextIndex == _selectedIndex) return;
+    setState(() {
+      _selectedIndex = nextIndex;
+      _loading = true;
+      _loadError = null;
+    });
+    _webViewController.loadRequest(Uri.parse(_categories[nextIndex].url));
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(_handleTabChange);
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Material(
+          color: theme.colorScheme.surface,
+          child: TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            tabs: _categories
+                .map((category) => Tab(text: category.label))
+                .toList(),
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _showSymbolLookup = !_showSymbolLookup),
+            icon: Icon(_showSymbolLookup ? Icons.category_outlined : Icons.search),
+            label: Text(_showSymbolLookup ? 'بازگشت به دسته‌بندی‌ها' : 'قیمت یک نماد / انتخاب منبع'),
+          ),
+        ),
+        if (_showSymbolLookup)
+          const Expanded(child: _MarketPriceLookupPanel())
+        else ...[
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_loadError != null)
+          Material(
+            color: theme.colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _loadError!,
+                      style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _webViewController.loadRequest(
+                      Uri.parse(_categories[_selectedIndex].url),
+                    ),
+                    child: const Text('تلاش مجدد'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Expanded(child: WebViewWidget(controller: _webViewController)),
+        ],
+      ],
+    );
+  }
+}
+
+class _MarketCategory {
+  const _MarketCategory(this.label, this.url);
+
+  final String label;
+  final String url;
+}
+
+
+class _MarketPriceLookupPanel extends StatefulWidget {
+  const _MarketPriceLookupPanel();
+
+  @override
+  State<_MarketPriceLookupPanel> createState() => _MarketPriceLookupPanelState();
+}
+
+class _MarketPriceLookupPanelState extends State<_MarketPriceLookupPanel> {
   final TextEditingController _symbolController =
       TextEditingController(text: 'BTCUSDT');
   String _sourceId = 'lbank_futures';
@@ -200,6 +350,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
     );
   }
 }
+
 
 class _MarketChartTab extends StatefulWidget {
   const _MarketChartTab();
