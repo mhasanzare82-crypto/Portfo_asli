@@ -10,6 +10,7 @@ on:
       - feature/trading-chart-cabin-calculator-refinement
       - integration/trade-pnl-live-history
       - feature/trade-price-history-chart
+      - feature/terminal-market-source-adapters
       - main
     paths:
       - '.github/workflows/build-apk.yml'
