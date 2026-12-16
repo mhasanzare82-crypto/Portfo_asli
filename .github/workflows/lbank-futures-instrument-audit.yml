@@ -1,0 +1,28 @@
+name: LBank Futures Instrument Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-lbank-instruments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch all LBank linear futures instruments and tickers
+        run: python scripts/lbank/fetch_linear_futures.py
+      - name: Upload complete JSON and CSV reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-linear-futures-instruments
+          path: lbank-futures-report/
+          if-no-files-found: error
+          retention-days: 14
