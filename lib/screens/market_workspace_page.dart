@@ -6,6 +6,7 @@ import '../core/market_data/market_data_models.dart';
 import '../core/market_data/market_data_registry.dart';
 import '../core/market_data/market_data_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/lbank_candlestick_chart.dart';
 
@@ -67,6 +68,7 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
   late final TabController _tabController;
   late final WebViewController _webViewController;
   int _selectedIndex = 0;
+  String? _selectedFavoriteSymbol;
   bool _loading = true;
   String? _loadError;
   bool _showNativePrices = false;
@@ -74,7 +76,7 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: _categories.length, vsync: this)
+    _tabController = TabController(length: _categories.length + 1, vsync: this)
       ..addListener(_handleTabChange);
     _webViewController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -103,10 +105,12 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
     if (next == _selectedIndex) return;
     setState(() {
       _selectedIndex = next;
-      _loading = true;
+      _loading = next < _categories.length;
       _loadError = null;
     });
-    _webViewController.loadRequest(Uri.parse(_categories[next].url));
+    if (next < _categories.length) {
+      _webViewController.loadRequest(Uri.parse(_categories[next].url));
+    }
   }
 
   @override
@@ -129,7 +133,7 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
             label: const Text('بازگشت به دسته‌بندی‌ها'),
           ),
         ),
-        const Expanded(child: _MarketPricesTab()),
+        Expanded(child: _MarketPricesTab(initialSymbol: _selectedFavoriteSymbol)),
       ]);
     }
     return Column(children: [
@@ -138,9 +142,20 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
         child: TabBar(
           controller: _tabController,
           isScrollable: true,
-          tabs: _categories.map((item) => Tab(text: item.label)).toList(),
+          tabs: [
+            ..._categories.map((item) => Tab(text: item.label)),
+            const Tab(text: 'علاقه‌مندی‌ها', icon: Icon(Icons.star_outline, size: 16)),
+          ],
         ),
       ),
+      if (_selectedIndex == _categories.length)
+        Expanded(child: _FavoriteSymbolsTab(onSelect: (symbol) {
+          setState(() {
+            _selectedFavoriteSymbol = symbol;
+            _showNativePrices = true;
+          });
+        }))
+      else ...[
       Align(
         alignment: AlignmentDirectional.centerEnd,
         child: TextButton.icon(
@@ -167,6 +182,7 @@ class _LBankFuturesCategoriesTabState extends State<_LBankFuturesCategoriesTab>
           ),
         ),
       Expanded(child: WebViewWidget(controller: _webViewController)),
+      ],
     ]);
   }
 }
@@ -178,7 +194,8 @@ class _MarketCategory {
 }
 
 class _MarketPricesTab extends StatefulWidget {
-  const _MarketPricesTab();
+  const _MarketPricesTab({this.initialSymbol});
+  final String? initialSymbol;
 
   @override
   State<_MarketPricesTab> createState() => _MarketPricesTabState();
@@ -206,6 +223,10 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialSymbol != null && widget.initialSymbol!.isNotEmpty) {
+      _symbolController.text = widget.initialSymbol!;
+    }
+    _FavoriteSymbolsStore.load();
     _refresh();
     _scheduleAutoRefresh();
   }
@@ -362,6 +383,11 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
   String _formatUsdt(double? value) {
     if (value == null || !value.isFinite) return '—';
     return value.toStringAsFixed(2);
+  }
+
+  Future<void> _toggleFavorite(String symbol) async {
+    await _FavoriteSymbolsStore.toggle(symbol);
+    if (mounted) setState(() {});
   }
 
   DataCell _changeCell(double? value, ThemeData theme) {
@@ -545,6 +571,7 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                         _column('حجم ۱h (USDT)', 6, numeric: true),
                         _column('حجم ۴h (USDT)', 7, numeric: true),
                         _column('حجم ۲۴h (USDT)', 8, numeric: true),
+                        const DataColumn(label: Text('علاقه‌مندی')), 
                       ],
                       rows: rows.map((price) => DataRow(cells: [
                         DataCell(Text(price.symbol)),
@@ -556,6 +583,19 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
                         DataCell(Text(_formatUsdt(price.quoteVolume1hUsdt))),
                         DataCell(Text(_formatUsdt(price.quoteVolume4hUsdt))),
                         DataCell(Text(_formatUsdt(price.quoteVolume24hUsdt))),
+                        DataCell(IconButton(
+                          tooltip: _FavoriteSymbolsStore.symbols.value.contains(price.symbol)
+                              ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها',
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 18,
+                          onPressed: () => _toggleFavorite(price.symbol),
+                          icon: Icon(
+                            _FavoriteSymbolsStore.symbols.value.contains(price.symbol)
+                                ? Icons.star : Icons.star_border,
+                            color: _FavoriteSymbolsStore.symbols.value.contains(price.symbol)
+                                ? Colors.amber : null,
+                          ),
+                        )), 
                       ])).toList(),
                     ),
                   ),
@@ -569,6 +609,73 @@ class _MarketPricesTabState extends State<_MarketPricesTab> {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+/// Persistent favorites shared by the price table and the category navigator.
+class _FavoriteSymbolsStore {
+  static const String _storageKey = 'market_favorite_symbols_v1';
+  static final ValueNotifier<Set<String>> symbols =
+      ValueNotifier<Set<String>>(<String>{});
+  static Future<void>? _loading;
+
+  static Future<void> load() {
+    return _loading ??= _load();
+  }
+
+  static Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    symbols.value = prefs.getStringList(_storageKey)?.toSet() ?? <String>{};
+  }
+
+  static Future<void> toggle(String rawSymbol) async {
+    await load();
+    final symbol = rawSymbol.trim().toUpperCase();
+    if (symbol.isEmpty) return;
+    final next = Set<String>.from(symbols.value);
+    if (!next.add(symbol)) next.remove(symbol);
+    symbols.value = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_storageKey, next.toList()..sort());
+  }
+
+  static Future<void> remove(String symbol) => toggle(symbol);
+}
+
+class _FavoriteSymbolsTab extends StatelessWidget {
+  const _FavoriteSymbolsTab({required this.onSelect});
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: _FavoriteSymbolsStore.symbols,
+      builder: (context, favorites, _) {
+        final items = favorites.toList()..sort();
+        if (items.isEmpty) {
+          return const Center(child: Text('هنوز نمادی به علاقه‌مندی‌ها اضافه نشده است.'));
+        }
+        return ListView.separated(
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final symbol = items[index];
+            return ListTile(
+              dense: true,
+              leading: const Icon(Icons.star, color: Colors.amber),
+              title: Text(symbol),
+              onTap: () => onSelect(symbol),
+              trailing: IconButton(
+                tooltip: 'حذف از علاقه‌مندی‌ها',
+                icon: const Icon(Icons.star_remove_outlined),
+                onPressed: () => _FavoriteSymbolsStore.remove(symbol),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
