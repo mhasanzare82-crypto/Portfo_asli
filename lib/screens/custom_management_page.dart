@@ -111,6 +111,13 @@ class CustomManagementPage extends StatelessWidget {
           ),
           _buildItem(
             context: context,
+          _buildItem(
+            context: context,
+            title: 'ترمینال',
+            subtitle: 'مشاهده قیمت لحظه‌ای و داده‌های کندلی بازار از منابع متصل',
+            icon: Icons.candlestick_chart,
+            onTap: () => _openPage(context, const TerminalPage()),
+          ),
             title: 'گالری عکس',
             subtitle: 'ساخت موضوع و ذخیره چندین عکس در هر موضوع',
             icon: Icons.photo_library_outlined,
