@@ -69,6 +69,118 @@ abstract class _HttpMarketAdapter {
 
 /// BiQuote public market feed. Its documented REST endpoints provide both
 /// latest midpoint quotes and tick-derived OHLC bars without credentials.
+
+/// Deriv's unauthenticated market-data WebSocket. Symbols must be native
+/// Deriv underlying codes (for example R_100); generic exchange tickers are
+/// not silently translated into unrelated instruments.
+class _DerivPublicAdapter {
+  static const _endpoint = 'wss://api.derivws.com/trading/v1/options/ws/public';
+
+  Future<Map<String, dynamic>> request(Map<String, dynamic> payload) async {
+    final socket = await WebSocket.connect(_endpoint)
+        .timeout(const Duration(seconds: 12));
+    try {
+      socket.add(jsonEncode(payload));
+      final raw = await socket.first.timeout(const Duration(seconds: 15));
+      final decoded = jsonDecode(raw.toString());
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Deriv response is not a JSON object');
+      }
+      if (decoded['error'] != null) {
+        final error = decoded['error'];
+        throw StateError('Deriv: ${error is Map ? error['message'] : error}');
+      }
+      return decoded;
+    } finally {
+      await socket.close();
+    }
+  }
+
+  String normalize(String symbol) => symbol.trim();
+
+  double number(dynamic value, String field) {
+    final parsed = double.tryParse(value?.toString() ?? '');
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      throw FormatException('Invalid Deriv $field');
+    }
+    return parsed;
+  }
+}
+
+class DerivPriceProvider extends _DerivPublicAdapter
+    implements MarketPriceProvider {
+  @override
+  String get id => 'deriv_public';
+  @override
+  String get displayName => 'Deriv Public (native symbols)';
+
+  @override
+  Future<MarketPrice> fetchPrice(String symbol) async {
+    final s = normalize(symbol);
+    if (s.isEmpty) throw ArgumentError('Deriv native symbol is required');
+    final data = await request({
+      'ticks_history':s, 'end':'latest', 'count':1, 'style':'ticks',
+    });
+    final history = data['history'];
+    if (history is! Map || history['prices'] is! List ||
+        (history['prices'] as List).isEmpty) {
+      throw const FormatException('Deriv tick data is unavailable');
+    }
+    final prices = history['prices'] as List;
+    final times = history['times'] as List?;
+    final timestamp = times != null && times.isNotEmpty
+        ? DateTime.fromMillisecondsSinceEpoch(
+            int.parse(times.last.toString()) * 1000, isUtc:true)
+        : DateTime.now().toUtc();
+    return MarketPrice(symbol:s, price:number(prices.last,'price'),
+      source:id, marketType:'deriv_market', timestamp:timestamp);
+  }
+}
+
+class DerivCandleProvider extends _DerivPublicAdapter
+    implements MarketCandleProvider {
+  @override
+  String get id => 'deriv_public';
+  @override
+  String get displayName => 'Deriv Public (native symbols)';
+
+  static const _granularities = {
+    '1m':60, '5m':300, '15m':900, '30m':1800,
+    '1h':3600, '4h':14400, '1d':86400,
+  };
+
+  @override
+  Future<List<MarketCandle>> fetchCandles({
+    required String symbol, required String interval, int limit = 300,
+  }) async {
+    final granularity = _granularities[interval];
+    if (granularity == null) throw ArgumentError('Unsupported Deriv interval: $interval');
+    final s = normalize(symbol);
+    final data = await request({
+      'ticks_history':s, 'end':'latest',
+      'count':limit.clamp(1,1000), 'style':'candles',
+      'granularity':granularity,
+    });
+    final rows = data['candles'];
+    if (rows is! List) throw const FormatException('Deriv OHLC data is unavailable');
+    return rows.whereType<Map>().map((row) {
+      final epoch = int.tryParse(row['epoch']?.toString() ?? '');
+      if (epoch == null || epoch <= 0) {
+        throw const FormatException('Deriv candle timestamp is invalid');
+      }
+      return MarketCandle(
+        time:DateTime.fromMillisecondsSinceEpoch(epoch * 1000, isUtc:true),
+        open:number(row['open'],'open'),
+        high:number(row['high'],'high'),
+        low:number(row['low'],'low'),
+        close:number(row['close'],'close'),
+        volume:0,
+        source:id,
+      );
+    }).toList(growable:false);
+  }
+}
+
 class BiQuotePriceProvider extends _HttpMarketAdapter
     implements MarketPriceProvider {
   @override
