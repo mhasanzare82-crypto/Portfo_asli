@@ -18,6 +18,7 @@ class MarketDataRegistry {
     KrakenSpotPriceProvider(),
     BiQuotePriceProvider(),
     DerivPriceProvider(),
+    KucoinFuturesPriceProvider(),
   ];
 
   static final List<MarketCandleProvider> candleProviders = [
@@ -28,6 +29,7 @@ class MarketDataRegistry {
     BitgetUsdtCandleProvider(),
     BiQuoteCandleProvider(),
     DerivCandleProvider(),
+    KucoinFuturesCandleProvider(),
   ];
 
   static MarketPriceProvider? priceById(String id) {
