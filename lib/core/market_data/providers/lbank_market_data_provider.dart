@@ -22,10 +22,11 @@ class LBankPriceProvider implements MarketPriceProvider {
           (DateTime.now().microsecondsSinceEpoch * 1000).toString();
       final response = await http.post(
         Uri.https(_apiHost, path),
-        headers: const {
+        headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
-        }..addAll({'ex-timestamp': timestampNs}),
+          'ex-timestamp': timestampNs,
+        },
         body: jsonEncode(body),
       ).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) {
