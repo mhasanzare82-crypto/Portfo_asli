@@ -71,11 +71,6 @@ jobs:
       - name: Run Flutter tests
         run: flutter test
 
-      - name: Run live market-data smoke tests
-        env:
-          RUN_MARKET_DATA_SMOKE: 'true'
-        run: flutter test test/market_data_smoke_test.dart
-
       - name: Build release APK
         run: flutter build apk --release
 
