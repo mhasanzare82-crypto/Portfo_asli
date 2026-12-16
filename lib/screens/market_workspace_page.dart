@@ -1,4 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../core/market_data/market_data_models.dart';
+import '../core/market_data/market_data_registry.dart';
+import '../core/market_data/market_data_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../widgets/lbank_candlestick_chart.dart';
@@ -62,6 +68,7 @@ class _LBankFuturesCategoriesTabState
   int _selectedIndex = 0;
   bool _loading = true;
   String? _loadError;
+  bool _showSymbolLookup = false;
 
   @override
   void initState() {
@@ -125,12 +132,22 @@ class _LBankFuturesCategoriesTabState
           child: TabBar(
             controller: _tabController,
             isScrollable: true,
-            tabAlignment: TabAlignment.start,
             tabs: _categories
                 .map((category) => Tab(text: category.label))
                 .toList(),
           ),
         ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _showSymbolLookup = !_showSymbolLookup),
+            icon: Icon(_showSymbolLookup ? Icons.category_outlined : Icons.search),
+            label: Text(_showSymbolLookup ? 'بازگشت به دسته‌بندی‌ها' : 'قیمت یک نماد / انتخاب منبع'),
+          ),
+        ),
+        if (_showSymbolLookup)
+          const Expanded(child: _MarketPriceLookupPanel())
+        else ...[
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         if (_loadError != null)
           Material(
@@ -156,6 +173,7 @@ class _LBankFuturesCategoriesTabState
             ),
           ),
         Expanded(child: WebViewWidget(controller: _webViewController)),
+        ],
       ],
     );
   }
@@ -166,6 +184,171 @@ class _MarketCategory {
 
   final String label;
   final String url;
+}
+
+
+class _MarketPriceLookupPanel extends StatefulWidget {
+  const _MarketPriceLookupPanel();
+
+  @override
+  State<_MarketPriceLookupPanel> createState() => _MarketPriceLookupPanelState();
+}
+
+class _MarketPriceLookupPanelState extends State<_MarketPriceLookupPanel> {
+  final TextEditingController _symbolController =
+      TextEditingController(text: 'BTCUSDT');
+  String _sourceId = 'lbank_futures';
+  MarketPrice? _price;
+  String? _error;
+  bool _loading = false;
+  Timer? _timer;
+  int _requestGeneration = 0;
+
+  MarketPriceProvider get _provider =>
+      MarketDataRegistry.priceById(_sourceId)!;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _symbolController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final symbol = _symbolController.text.trim().toUpperCase();
+    if (symbol.isEmpty || _loading) return;
+    final generation = ++_requestGeneration;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await _provider.fetchPrice(symbol);
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() => _price = result);
+    } catch (error) {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() => _error = error.toString());
+    } finally {
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        TextField(
+          controller: _symbolController,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: 'نماد بازار',
+            hintText: 'BTCUSDT',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+              tooltip: 'اعمال نماد',
+              onPressed: _refresh,
+              icon: const Icon(Icons.check),
+            ),
+          ),
+          onSubmitted: (_) => _refresh(),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: _sourceId,
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'منبع دریافت قیمت',
+            border: OutlineInputBorder(),
+          ),
+          items: MarketDataRegistry.priceProviders
+              .map((provider) => DropdownMenuItem(
+                    value: provider.id,
+                    child: Text(provider.displayName),
+                  ))
+              .toList(),
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() {
+              _sourceId = value;
+              _price = null;
+              _error = null;
+              _requestGeneration++;
+              _loading = false;
+            });
+            _refresh();
+          },
+        ),
+        const SizedBox(height: 20),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('قیمت لحظه‌ای',
+                          style: theme.textTheme.titleMedium),
+                    ),
+                    IconButton(
+                      tooltip: 'به‌روزرسانی',
+                      onPressed: _loading ? null : _refresh,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_loading && _price == null)
+                  const LinearProgressIndicator()
+                else if (_error != null && _price == null)
+                  Text(_error!,
+                      style: TextStyle(color: theme.colorScheme.error))
+                else
+                  Text(
+                    _price == null ? '—' : _price!.price.toString(),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                if (_price != null) ...[
+                  const SizedBox(height: 8),
+                  Text('نماد: ' + _price!.symbol),
+                  Text('منبع: ' + _provider.displayName),
+                  Text('نوع بازار: ' + _price!.marketType),
+                  Text('آخرین دریافت: ' +
+                      _price!.timestamp.toLocal().toString(),
+                      style: theme.textTheme.bodySmall),
+                ],
+                if (_error != null && _price != null) ...[
+                  const SizedBox(height: 8),
+                  Text('خطای دریافت جدید: ' + _error!,
+                      style: TextStyle(color: theme.colorScheme.error)),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'قیمت‌ها از منبع انتخاب‌شده دریافت می‌شوند. انتخاب منبع قیمت مستقل از منبع نمودار است.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
 }
 
 
