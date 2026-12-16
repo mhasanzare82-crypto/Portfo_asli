@@ -193,7 +193,7 @@ class _TerminalPageState extends State<TerminalPage> {
                       ),
                     ),
                   if (_price != null)
-                    Text('آخرین دریافت: \${_price!.timestamp.toLocal()}',
+                    Text('آخرین دریافت: ${_price!.timestamp.toLocal()}',
                       style: theme.textTheme.bodySmall),
                   if (_priceError != null && _price != null)
                     Text('آخرین خطا: $_priceError',
@@ -229,10 +229,10 @@ class _TerminalPageState extends State<TerminalPage> {
                             candle.time.toLocal().toString().substring(0, 16),
                             style: theme.textTheme.bodySmall,
                           )),
-                          Expanded(child: Text('O \${candle.open}')),
-                          Expanded(child: Text('H \${candle.high}')),
-                          Expanded(child: Text('L \${candle.low}')),
-                          Expanded(child: Text('C \${candle.close}')),
+                          Expanded(child: Text('O ${candle.open}')),
+                          Expanded(child: Text('H ${candle.high}')),
+                          Expanded(child: Text('L ${candle.low}')),
+                          Expanded(child: Text('C ${candle.close}')),
                         ],
                       ),
                     )),
