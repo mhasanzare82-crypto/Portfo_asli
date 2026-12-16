@@ -215,8 +215,17 @@ class KucoinFuturesPriceProvider extends KucoinFuturesAdapter
         item is! Map || item['price'] == null) {
       throw const FormatException('KuCoin Futures ticker unavailable');
     }
+    // Contract metadata exposes priceChgPct as a decimal ratio for 24h.
+    final contractData = await getJson(Uri.https(
+        'api-futures.kucoin.com', '/api/v1/contracts/$contract'));
+    final contractInfo = contractData is Map ? contractData['data'] : null;
+    final rawChange = contractInfo is Map
+        ? double.tryParse(contractInfo['priceChgPct']?.toString() ?? '')
+        : null;
+    final change24h = rawChange == null ? null : rawChange * 100;
     return MarketPrice(symbol:s, price:number(item['price'],'price'),
-      source:id, marketType:'usdt_perpetual', timestamp:DateTime.now().toUtc());
+      source:id, marketType:'usdt_perpetual', timestamp:DateTime.now().toUtc(),
+      changePercent:change24h, changePercent24h:change24h);
   }
 }
 
@@ -275,9 +284,10 @@ class BiQuotePriceProvider extends _HttpMarketAdapter
     }
     final time = DateTime.tryParse(data['timestamp'].toString());
     if (time == null) throw const FormatException('BiQuote timestamp is invalid');
+    final dayChange = double.tryParse(data['dayDiffPercent']?.toString() ?? '');
     return MarketPrice(symbol:s, price:number(data['mid'],'price'),
       source:id, marketType:'provider_feed', timestamp:time.toUtc(),
-      changePercent: double.tryParse(data['dayDiffPercent']?.toString() ?? ''));
+      changePercent: dayChange, changePercent24h: dayChange);
   }
 }
 
@@ -341,8 +351,13 @@ class BybitLinearPriceProvider extends _HttpMarketAdapter
       throw const FormatException('Bybit ticker is unavailable for this symbol');
     }
     final item = list.first as Map;
+    // Bybit publishes a 24h percentage. prevPrice1h is a reference price,
+    // not a percentage, so it is intentionally not displayed as 1h change.
+    final change24h = double.tryParse(item['price24hPcnt']?.toString() ?? '');
     return MarketPrice(symbol: s, price: number(item['lastPrice'], 'price'),
-      source: id, marketType: 'usdt_perpetual', timestamp: DateTime.now().toUtc());
+      source: id, marketType: 'usdt_perpetual', timestamp: DateTime.now().toUtc(),
+      changePercent: change24h == null ? null : change24h * 100,
+      changePercent24h: change24h == null ? null : change24h * 100);
   }
 }
 
@@ -637,8 +652,12 @@ class BitgetUsdtPriceProvider extends _HttpMarketAdapter
       throw const FormatException('Bitget ticker unavailable');
     }
     final item=rows.first;
+    // Bitget's change24h is returned as a ratio (e.g. 0.01 = 1%).
+    final rawChange = double.tryParse(item['change24h']?.toString() ?? '');
+    final change24h = rawChange == null ? null : rawChange * 100;
     return MarketPrice(symbol:s,price:number(item['lastPr'],'price'),
-      source:id,marketType:'usdt_perpetual',timestamp:DateTime.now().toUtc());
+      source:id,marketType:'usdt_perpetual',timestamp:DateTime.now().toUtc(),
+      changePercent:change24h, changePercent24h:change24h);
   }
 }
 
