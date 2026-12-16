@@ -39,7 +39,7 @@ class LBankPriceProvider implements MarketPriceProvider {
       return decoded['data'];
     }
 
-    for (final interval in const ['1h', '4h']) {
+    Future<double?> fetchKlineTurnover(String interval) async {
       try {
         final data = await post('/api/v3/market/kline', {
           'category': 'linear',
@@ -51,31 +51,40 @@ class LBankPriceProvider implements MarketPriceProvider {
         if (rows is List && rows.isNotEmpty && rows.first is Map) {
           final raw = rows.first['amount'];
           final value = double.tryParse(raw?.toString() ?? '');
-          if (value != null && value.isFinite && value >= 0) {
-            result[interval] = value;
-          }
+          if (value != null && value.isFinite && value >= 0) return value;
         }
       } catch (_) {
         // Missing turnover remains null; never substitute base-asset qty.
       }
+      return null;
     }
 
-    try {
-      final data = await post('/api/v3/market/tickers', {
-        'category': 'linear',
-        'symbols': [symbol],
-      });
-      final rows = data is Map ? data['list'] : data;
-      if (rows is List && rows.isNotEmpty && rows.first is Map) {
-        final raw = rows.first['turnover24'];
-        final value = double.tryParse(raw?.toString() ?? '');
-        if (value != null && value.isFinite && value >= 0) {
-          result['24h'] = value;
+    Future<double?> fetch24hTurnover() async {
+      try {
+        final data = await post('/api/v3/market/tickers', {
+          'category': 'linear',
+          'symbols': [symbol],
+        });
+        final rows = data is Map ? data['list'] : data;
+        if (rows is List && rows.isNotEmpty && rows.first is Map) {
+          final raw = rows.first['turnover24'];
+          final value = double.tryParse(raw?.toString() ?? '');
+          if (value != null && value.isFinite && value >= 0) return value;
         }
+      } catch (_) {
+        // 24h turnover is optional when the ticker endpoint is unavailable.
       }
-    } catch (_) {
-      // 24h turnover is optional when the ticker endpoint is unavailable.
+      return null;
     }
+
+    final values = await Future.wait<double?>([
+      fetchKlineTurnover('1h'),
+      fetchKlineTurnover('4h'),
+      fetch24hTurnover(),
+    ]);
+    result['1h'] = values[0];
+    result['4h'] = values[1];
+    result['24h'] = values[2];
     return result;
   }
 
