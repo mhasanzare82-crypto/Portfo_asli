@@ -673,7 +673,7 @@ class _FavoriteSymbolsTab extends StatelessWidget {
               onTap: () => onSelect(symbol),
               trailing: IconButton(
                 tooltip: 'حذف از علاقه‌مندی‌ها',
-                icon: const Icon(Icons.star_remove_outlined),
+                icon: const Icon(Icons.star_border),
                 onPressed: () => _FavoriteSymbolsStore.remove(symbol),
               ),
             );

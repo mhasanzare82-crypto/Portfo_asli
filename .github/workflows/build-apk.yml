@@ -12,6 +12,7 @@ on:
       - feature/trade-price-history-chart
       - feature/terminal-market-source-adapters
       - feature/market-prices-chart-workspace
+      - fix/favorites-remove-icon-flutter-compat
       - main
     paths:
       - '.github/workflows/build-apk.yml'
